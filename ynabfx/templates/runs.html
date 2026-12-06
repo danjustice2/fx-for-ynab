@@ -9,7 +9,7 @@
   <tbody>
   {% for r in runs %}
     <tr>
-      <td>{{ r.at }}</td>
+      <td title="{{ r.at }}">{{ r.at|ago }}</td>
       <td>{{ r.account_name }}{% if budget_names.get(r.plan_id) %}
         <span class="muted small">{{ budget_names.get(r.plan_id) }}</span>{% endif %}</td>
       <td class="num">{{ r.converted }}</td>

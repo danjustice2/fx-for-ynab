@@ -411,6 +411,17 @@ class WebFlow(unittest.TestCase):
         self.assertIn("Secure", proxied.headers.get("Set-Cookie", ""))
         self.assertTrue(self.app.config["SESSION_COOKIE_SECURE"])
 
+    def test_timestamps_are_human_readable_on_cards(self):
+        from datetime import datetime, timezone
+        from ynabfx.web import time_ago
+        now = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
+        self.assertEqual(time_ago("2026-12-06T11:59:40Z", now), "just now")
+        self.assertEqual(time_ago("2026-12-06T11:55:00Z", now), "5 min ago")
+        self.assertEqual(time_ago("2026-12-06T09:00:00Z", now), "3 h ago")
+        self.assertEqual(time_ago("2026-12-03T12:00:00Z", now), "3 d ago")
+        self.assertEqual(time_ago("2026-11-01T12:00:00Z", now), "2026-11-01")
+        self.assertEqual(time_ago("", now), "")
+
     def test_unknown_account_is_404(self):
         self.do_setup()
         self.connect()

@@ -54,7 +54,8 @@ button.primary, .button.primary { background: var(--accent); border-color: var(-
 button.primary { margin-top: .9rem; align-self: flex-start; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); }
 form.inline { display: inline; }
-.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 1rem; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1.25rem;
+  align-items: start; }
 .budget-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .75rem; }
 .budget-head h2 { margin: 0; }
 .budget + .budget { border-top: 2px solid var(--line); margin-top: 2rem; padding-top: 1.5rem; }
@@ -62,8 +63,30 @@ form.inline { display: inline; }
 .account h3 { font-size: 1.02rem; margin: 0 0 .2rem; }
 .account { display: flex; flex-direction: column; margin: 0; }
 .account header h2 { margin: 0; }
-.account footer { margin-top: auto; display: flex; gap: .75rem; align-items: center;
-  padding-top: .75rem; }
+.card-actions { display: flex; flex-wrap: wrap; gap: .6rem .75rem; align-items: center;
+  padding-top: .95rem; margin-top: 1rem; border-top: 1px solid var(--line); }
+.card-actions > * { flex: 0 0 auto; }
+.card-actions .button, .card-actions button { white-space: nowrap; }
+.card-actions .push { margin-left: auto; }
+.danger { color: var(--warn); }
+/* iOS-style switch: position and colour carry the state, so "on" is never a guess */
+.switch { display: inline-flex; align-items: center; gap: .5rem; background: none;
+  border: 0; padding: .15rem 0; font: inherit; font-size: .85rem; color: var(--muted);
+  cursor: pointer; }
+.switch-track { position: relative; display: inline-block; width: 2.25rem; height: 1.3rem;
+  border-radius: 999px; background: #d5d5ce; transition: background .15s ease; flex: 0 0 auto; }
+.switch-thumb { position: absolute; top: .15rem; left: .15rem; width: 1rem; height: 1rem;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  transition: transform .15s ease; }
+.switch[aria-checked="true"] .switch-track { background: var(--accent); }
+.switch[aria-checked="true"] .switch-thumb { transform: translateX(.95rem); }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.account { padding: 1.25rem 1.3rem; }
+.account header h3 { margin: 0 0 .3rem; }
+.account .muted { margin: .2rem 0; }
 .account .muted { margin: .15rem 0 0; }
 .card.empty { text-align: center; padding: 2.2rem 1.5rem; }
 .flash { padding: .7rem .9rem; border-radius: 8px; margin-bottom: 1rem; font-size: .92rem;
