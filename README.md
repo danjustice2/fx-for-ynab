@@ -3,7 +3,7 @@
 [![image](https://img.shields.io/badge/image-ghcr.io%2Fdanjustice2%2Ffxynab-2f6f4f)](https://github.com/danjustice2/fxynab/pkgs/container/fxynab)
 [![release](https://img.shields.io/github/v/release/danjustice2/fxynab?color=2f6f4f)](https://github.com/danjustice2/fxynab/releases)
 [![license](https://img.shields.io/badge/licence-MIT-2f6f4f)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-107%20offline-2f6f4f)](#tests)
+[![tests](https://img.shields.io/badge/tests-112%20offline-2f6f4f)](#tests)
 
 **Keep a foreign-currency account inside a YNAB budget that only has one currency.**
 
@@ -25,6 +25,18 @@ encrypted with your password, and the only outbound requests are to YNAB and two
 rate feeds. There is no account, no telemetry, no OAuth app to register.
 
 Not affiliated with or endorsed by YNAB.
+
+### Coming from ynab-multi-currency (rmillan)?
+
+You can switch mid-stream. rmillan records each conversion in the memo as
+`100.00 USD (FX rate: 6.8842)` — sometimes prepended to an existing note, sometimes
+appended after ` · ` — and this recognises exactly that marker, including the deprecated
+`(CX rate: …)` form it used earlier. Its skip keyword is honoured too: `skip`, `skipped`,
+`skip this`.
+
+So on a budget that rmillan has been converting, the first preview here lists those
+transactions as **already converted** and leaves them alone. Add the account, check the
+preview, then stop the old service. Nothing is re-converted, and nothing is converted twice.
 
 ## What it does
 
@@ -193,7 +205,7 @@ rather than tracking the tip if you want stability.
 .venv/bin/python -m unittest discover -s tests
 ```
 
-107 tests, no network and no YNAB account needed: the conversion rules and engine run
+112 tests, no network and no YNAB account needed: the conversion rules and engine run
 against a fake budget, and every route is exercised through Flask's test client — setup,
 login, CSRF, budgets, accounts, preview, convert, the rate-direction guard, the stale-rate
 guard, auto-sync, notices, and the password-sealed token.
