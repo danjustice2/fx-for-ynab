@@ -8,7 +8,7 @@ from unittest.mock import patch
 
 from ynabfx import api
 from ynabfx.store import Store
-from ynabfx.web import auto_due, create_app, run_auto
+from ynabfx.web import auto_due, create_app, run_auto, scheduler_tick
 
 from test_web import PLAN, PRISTINE, RATE, TXNS, FakeApi
 
@@ -88,6 +88,30 @@ class SchedulerUsesTheRunLog(unittest.TestCase):
         # and the pass is idempotent: nothing left, nothing logged
         self.assertEqual(run_auto(self.app), [])
         self.assertEqual(st.last_auto_at(), stamp)
+
+    def test_tick_converts_once_and_then_waits(self):
+        self.assertEqual(scheduler_tick(self.app), [{"account_id": "acc_usd", "converted": 2}])
+        self.assertEqual(scheduler_tick(self.app), [])          # interval has not elapsed
+
+    def test_tick_does_nothing_with_no_schedule(self):
+        st = self.app.store
+        cfg = st.config()
+        cfg["auto_interval_min"] = 0
+        st.save_config(cfg)
+        self.assertEqual(scheduler_tick(self.app), [])
+        self.assertEqual(self.fake.puts, [])
+
+    def test_laptop_case_first_tick_after_downtime_catches_up(self):
+        # the app was off for three days: last auto pass is old, nothing since
+        st = self.app.store
+        st.log_run(account_id="acc_usd", account_name="Wise USD", currency="USD",
+                   base="DKK", rate=RATE, rate_date="2026-12-01", source="ECB",
+                   converted=0, skipped=5, fees=0, errors=[], trigger="auto",
+                   plan_id=PLAN)
+        with patch("ynabfx.store.Store.last_auto_at",
+                   return_value=time.time() - 3 * 86400):
+            self.assertEqual(scheduler_tick(self.app),
+                             [{"account_id": "acc_usd", "converted": 2}])
 
     def test_due_respects_the_recorded_pass(self):
         st = self.app.store

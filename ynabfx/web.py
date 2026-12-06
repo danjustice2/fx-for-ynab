@@ -278,7 +278,10 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
             cards.sort(key=lambda c: c["name"].lower())
             groups.append({"plan_id": plan_id, "name": b.get("name") or plan_id[:8],
                            "base": (b.get("base") or "DKK").upper(), "cards": cards})
-        return render_template("dashboard.html", groups=groups, runs=st.runs(limit=5))
+        interval = cfg().get("auto_interval_min") or 0
+        waiting = [c for g in groups for c in g["cards"] if c["auto"]] if not interval else []
+        return render_template("dashboard.html", groups=groups, runs=st.runs(limit=5),
+                               auto_interval=interval, waiting_auto=len(waiting))
 
     # ---------------------------------------------------------------- accounts
 
@@ -385,7 +388,13 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     def toggle_auto(account_id):
         ref = ref_or_404(account_id)
         entry = dict(ref.entry) if isinstance(ref.entry, dict) else {"currency": ref.currency}
-        entry["auto"] = not entry.get("auto")
+        turning_on = not entry.get("auto")
+        if turning_on and not (cfg().get("auto_interval_min") or 0):
+            flash("Automatic conversion has no schedule, so this switch would do nothing. "
+                  "Pick how often it should run first - the account stays marked automatic "
+                  "and will start as soon as you save a schedule.", "error")
+            return redirect(url_for("settings"))
+        entry["auto"] = turning_on
         c = cfg()
         c["budgets"][ref.plan_id]["accounts"][account_id] = entry
         st.save_config(c)
@@ -592,26 +601,38 @@ def run_auto(app) -> list[dict]:
     return done
 
 
+def scheduler_tick(app) -> list[dict]:
+    """One evaluation of "is a pass due?", tested on its own.
+
+    Also what makes intermittent use work: a laptop or a container started for
+    ten minutes a day never accumulates six hours of uptime, but the first tick
+    after start sees that the interval elapsed while the app was off and runs
+    then. The cadence therefore means "no more often than N hours", not "exactly
+    every N hours of uptime".
+    """
+    st = app.store  # type: ignore[attr-defined]
+    if auto_due(st.config(), st.last_auto_at(), time.time()):
+        return run_auto(app)
+    return []
+
+
 def start_scheduler(app) -> None:
-    """One background thread that re-reads the config every 30 seconds.
+    """One background thread, evaluating the config every 30 seconds.
 
     The interval lives in the config the Settings page writes, so changing it
     takes effect without restarting the container, and 0 means off. The last
-    automatic pass is read from the run log, so a restart does not trigger an
-    immediate conversion.
+    automatic pass comes from the run log, so a restart does not convert again
+    unless the interval really has elapsed.
 
     The container runs a single gunicorn worker for exactly this reason; more
     than one worker would mean more than one scheduler.
     """
 
     def loop():
-        time.sleep(5)
         while True:
             try:
                 with app.app_context():
-                    st = app.store                      # type: ignore[attr-defined]
-                    if auto_due(st.config(), st.last_auto_at(), time.time()):
-                        run_auto(app)
+                    scheduler_tick(app)
             except Exception:                     # never let the thread die
                 app.logger.exception("auto conversion pass failed")
             time.sleep(30)

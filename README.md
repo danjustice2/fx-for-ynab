@@ -155,12 +155,22 @@ Mapping an account is a line in `config.json` — either `"<id>": "USD"` or
 ## Automatic conversion
 
 Settings → *Automatic conversion*: off, every 15 minutes, hourly, 6/12-hourly or
-daily. Then switch *Turn auto on* per account from the Accounts page. Both live
-in the web UI — nothing to edit in a file, no container restart when you change
-the interval, and `off` means nothing converts without you pressing the button.
+daily. Then switch *Auto* on per account from the Accounts page. Both live in the
+web UI — nothing to edit in a file, no container restart when you change the
+interval, and `off` means nothing converts without you pressing the button.
 
-The last automatic pass is recorded in the run log, so restarting the container
-does not trigger an immediate conversion.
+**The switch needs a schedule.** With the schedule set to off, turning an account
+to Auto is refused rather than silently doing nothing: you are sent to Settings
+to pick an interval, and the account stays marked so it starts as soon as you
+save one. If the schedule is later set back to off, the dashboard says plainly
+that those accounts will not run.
+
+**Running it only when you use it works.** The check runs at startup and every 30
+seconds, and it is based on the time since the last automatic pass — not on
+uptime. So a laptop opened for ten minutes a day still converts, on the first
+start after the interval has elapsed. The interval therefore means "no more often
+than N hours", not "N hours of uptime". A restart with nothing elapsed does
+nothing, because the last pass is in the run log.
 
 The container runs a single gunicorn worker on purpose: more than one process
 would mean more than one scheduler.

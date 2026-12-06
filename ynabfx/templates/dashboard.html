@@ -13,6 +13,14 @@
   </div>
 </div>
 
+{% if waiting_auto %}
+<div class="flash error">
+  Automatic conversion has no schedule, so {{ waiting_auto }}
+  account{{ '' if waiting_auto == 1 else 's' }} marked Auto will never run.
+  <a href="{{ url_for('settings') }}">Pick a schedule</a>.
+</div>
+{% endif %}
+
 {% if groups %}
   {% for g in groups %}
   <section class="budget">
@@ -27,7 +35,8 @@
       <article class="card account">
         <header>
           <h3>{{ c.name }}{% if c.closed %} <span class="tag">closed</span>{% endif %}</h3>
-          <p class="muted">{{ c.currency }} &rarr; {{ g.base }}</p>
+          <p class="muted">{{ c.currency }} &rarr; {{ g.base }}
+            {% if c.auto and not auto_interval %}<span class="tag warn">no schedule</span>{% endif %}</p>
         </header>
         <p class="muted small">
           {% if c.last %}
