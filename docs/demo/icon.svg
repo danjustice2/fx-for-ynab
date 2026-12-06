@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="ratefold-for-ynab">
+  <rect width="128" height="128" rx="28" fill="#2f6f4f"/>
+  <g fill="none" stroke="#f7f7f5" stroke-width="10" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M32 44h38"/>
+    <path d="M60 32l14 12-14 12"/>
+    <path d="M96 84H58"/>
+    <path d="M68 72l-14 12 14 12"/>
+  </g>
+</svg>

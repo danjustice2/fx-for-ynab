@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "ratefold-for-ynab"
-version = "0.11.1"
+version = "0.11.2"
 description = "Convert foreign-currency YNAB accounts into a single-currency budget"
 readme = "README.md"
 license = {text = "MIT"}
