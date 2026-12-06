@@ -1,0 +1,20 @@
+services:
+  ynab-fx:
+    build: .
+    image: ynab-fx:latest
+    container_name: ynab-fx
+    restart: unless-stopped
+    ports:
+      # bind to localhost and put your own reverse proxy in front if this box is
+      # reachable from the internet. Do not publish it raw.
+      - "127.0.0.1:8098:8080"
+    volumes:
+      - ynab-fx-data:/data
+    environment:
+      # optional: run auto-marked accounts on a schedule (minutes; 0 = off)
+      AUTO_SYNC_INTERVAL_MIN: "0"
+      # set to 1 when served over https so the session cookie is Secure
+      YNAB_FX_SECURE_COOKIE: "0"
+
+volumes:
+  ynab-fx-data:
