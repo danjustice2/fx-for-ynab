@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ynab-fx"
+version = "0.7.0"
+description = "Convert foreign-currency YNAB accounts into a single-currency budget"
+readme = "README.md"
+license = {text = "MIT"}
+requires-python = ">=3.10"
+dependencies = [
+  "flask>=3.1",
+  "cryptography>=44",
+  "waitress>=3.0",
+]
+
+[project.optional-dependencies]
+container = ["gunicorn>=23"]
+
+[project.scripts]
+ynab-fx = "ynabfx.cli:main"
+
+[tool.setuptools]
+packages = ["ynabfx"]
+
+[tool.setuptools.package-data]
+ynabfx = ["templates/*.html", "static/*.css"]

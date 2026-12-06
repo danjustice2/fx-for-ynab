@@ -8,17 +8,28 @@ setup done in the browser can be scripted afterwards and vice versa.
 from __future__ import annotations
 
 import argparse
+import getpass
+import os
 import sys
 
-from . import api, core
+from . import api, autostart, core
+from . import secrets as sealing
 from .store import Store
 
 
 def _client(st: Store) -> api.Ynab:
-    tok = st.token()
+    tok = (os.environ.get("YNAB_TOKEN") or "").strip().removeprefix("Bearer ").strip()
+    if not tok and st.is_sealed:
+        pw = os.environ.get("YNAB_FX_PASSWORD") or getpass.getpass("ynab-fx password: ")
+        try:
+            tok = st.unseal_token(pw)
+        except sealing.BadPassword as e:
+            print(f"ynab-fx: {e}", file=sys.stderr)
+            raise SystemExit(4) from e
+    tok = tok or st.token()
     if not tok:
-        print("ynab-fx: no YNAB token: run `ynab_fx.py init --token <pat>`, "
-              "or export YNAB_TOKEN", file=sys.stderr)
+        print("ynab-fx: no YNAB token: run `ynab-fx init --token <pat>` or export "
+              "YNAB_TOKEN", file=sys.stderr)
         raise SystemExit(4)
     return api.Ynab(tok)
 
@@ -28,7 +39,14 @@ def cmd_init(st: Store, args) -> int:
     token = (args.token or "").strip()
     if token:
         api.Ynab(token).plans()              # raises if the token is no good
-        st.put_token(token)
+        if cfg.get("password_hash"):
+            pw = args.password or os.environ.get("YNAB_FX_PASSWORD") or \
+                getpass.getpass("ynab-fx password (encrypts the token): ")
+            st.seal_token(token, pw)
+        else:
+            print("ynab-fx: no password set yet, so the token is stored with the key file; "
+                  "set a password in the web UI to seal it", file=sys.stderr)
+            st.put_token(token)
     if args.plan:
         client = _client(st)
         name = next((p.get("name", "") for p in client.plans() if p["id"] == args.plan), "")
@@ -150,6 +168,21 @@ def cmd_apply(st: Store, args) -> int:
     return 0
 
 
+def cmd_serve(st: Store, args) -> int:
+    os.environ["YNAB_FX_DATA"] = str(st.root)
+    return autostart.serve(args.host, args.port, args.open_browser)
+
+
+def cmd_autostart(st: Store, args) -> int:
+    if args.action == "install":
+        print(autostart.install(dry_run=args.dry_run))
+    elif args.action == "remove":
+        print(autostart.remove())
+    else:
+        print(autostart.status())
+    return 0
+
+
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
         prog="ynab-fx",
@@ -159,6 +192,7 @@ def main(argv: list[str] | None = None) -> int:
 
     s = sub.add_parser("init", help="store a token and optionally connect a budget")
     s.add_argument("--token")
+    s.add_argument("--password", help="used to encrypt the token (prompted if omitted)")
     s.add_argument("--plan")
     s.set_defaults(fn=cmd_init)
 
@@ -190,6 +224,28 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("--dry-run", action="store_true")
     s.set_defaults(fn=cmd_apply)
 
+    s = sub.add_parser("serve", help="run the web app on this machine (no Docker needed)")
+    s.add_argument("--host", default="127.0.0.1",
+                   help="127.0.0.1 keeps it to this machine; 0.0.0.0 exposes it on the LAN")
+    s.add_argument("--port", type=int, default=autostart.default_port())
+    s.add_argument("--open", action="store_true", dest="open_browser",
+                   help="open the browser when it is up")
+    s.set_defaults(fn=cmd_serve)
+
+    s = sub.add_parser("autostart", help="start automatically when you log in")
+    asub = s.add_subparsers(dest="action", required=True)
+    for action, text in (("install", "install and start it"),
+                         ("remove", "stop it and remove the file"),
+                         ("status", "show whether it is installed")):
+        a = asub.add_parser(action, help=text)
+        a.add_argument("--dry-run", action="store_true",
+                       help="print the file instead of writing it")
+        a.set_defaults(fn=cmd_autostart)
+
     args = p.parse_args(argv)
     st = Store(args.data) if args.data else Store()
     return args.fn(st, args)
+
+
+if __name__ == "__main__":
+    sys.exit(main())
