@@ -14,8 +14,8 @@
 <div class="card">
   <p>Every transaction in the foreign account is rewritten into the budget's currency, and
     the original amount and rate are kept in the memo:</p>
-  <pre class="code">amount : -688.42          the converted amount, in the budget currency (DKK)
-memo   : -100.00 USD (FX rate: 6.8842)     1 USD = 6.8842 DKK</pre>
+  <pre class="code">amount :  -688.42 DKK      (1 USD = 6.8842 DKK)
+memo   :  -100.00 USD (FX rate: 6.8842)</pre>
   <p>The memo is also the marker. Anything carrying <code>(FX rate: …)</code> is skipped,
     which is why you can press Convert as often as you like: a second pass changes nothing.</p>
   <p>An existing note is never thrown away — the marker is appended to it, so
