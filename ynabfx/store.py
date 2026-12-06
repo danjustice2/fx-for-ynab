@@ -33,8 +33,30 @@ class Store:
         except OSError:
             pass
         self._init_db()
+        self._migrate()
 
     # ---------------------------------------------------------------- config
+
+    def _migrate(self) -> None:
+        """Lift an old single-budget config into the budgets{} shape.
+
+        v0.4 and earlier stored plan_id / base / fee_category_id / accounts at
+        the top level. One budget has to keep working after the upgrade without
+        anyone re-entering their accounts.
+        """
+        cfg = self.config()
+        if "budgets" in cfg:
+            return
+        plan_id = cfg.pop("plan_id", None)
+        if not plan_id:
+            return
+        cfg["budgets"] = {plan_id: {
+            "name": cfg.pop("plan_name", ""),
+            "base": cfg.pop("base", "DKK"),
+            "fee_category_id": cfg.pop("fee_category_id", None),
+            "accounts": cfg.pop("accounts", {}) or {},
+        }}
+        self.save_config(cfg)
 
     def config(self) -> dict:
         if not self.config_path.exists():
@@ -130,6 +152,7 @@ class Store:
             c.execute("""CREATE TABLE IF NOT EXISTS runs (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 at TEXT NOT NULL,
+                plan_id TEXT,
                 account_id TEXT NOT NULL,
                 account_name TEXT,
                 currency TEXT NOT NULL,
@@ -146,6 +169,8 @@ class Store:
             cols = {r[1] for r in c.execute("PRAGMA table_info(runs)")}
             if "source" not in cols:                      # databases from before 0.3
                 c.execute("ALTER TABLE runs ADD COLUMN source TEXT NOT NULL DEFAULT 'ECB'")
+            if "plan_id" not in cols:                     # databases from before 0.5
+                c.execute("ALTER TABLE runs ADD COLUMN plan_id TEXT")
 
     @contextmanager
     def _db(self):
@@ -158,16 +183,17 @@ class Store:
 
     def log_run(self, *, account_id: str, account_name: str, currency: str, base: str,
                 rate: float, rate_date: str, converted: int, skipped: int, fees: int,
-                errors: list, trigger: str = "manual", source: str = "ECB") -> int:
+                errors: list, trigger: str = "manual", source: str = "ECB",
+                plan_id: str | None = None) -> int:
         with self._db() as c:
             cur = c.execute(
-                """INSERT INTO runs (at, account_id, account_name, currency, base, rate,
-                                     rate_date, source, converted, skipped, fees, errors,
-                                     trigger)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
-                (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), account_id, account_name,
-                 currency, base, rate, rate_date, source, converted, skipped, fees,
-                 json.dumps(errors), trigger))
+                """INSERT INTO runs (at, plan_id, account_id, account_name, currency, base,
+                                     rate, rate_date, source, converted, skipped, fees,
+                                     errors, trigger)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), plan_id, account_id,
+                 account_name, currency, base, rate, rate_date, source, converted, skipped,
+                 fees, json.dumps(errors), trigger))
             return int(cur.lastrowid or 0)
 
     def runs(self, limit: int = 50) -> list[dict]:

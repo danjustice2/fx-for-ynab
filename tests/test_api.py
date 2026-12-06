@@ -54,6 +54,35 @@ class RateDirection(unittest.TestCase):
         self.assertEqual(len(calls), 1)
 
 
+class Categories(unittest.TestCase):
+    def test_categories_are_read_from_their_group(self):
+        # the shape that broke the fee picker: no flat data["categories"]
+        payload = {"data": {"category_groups": [
+            {"id": "g1", "name": "Fees", "internal": False,
+             "categories": [{"id": "c1", "name": "Bank fees", "hidden": False},
+                            {"id": "c2", "name": "Hidden", "hidden": True}]},
+            {"id": "g2", "name": "Internal Master Category", "internal": True,
+             "categories": [{"id": "c3", "name": "Inflow: Ready to Assign"}]},
+            {"id": "g3", "name": "Gone", "deleted": True, "categories": []},
+        ]}}
+        client = api.Ynab("x")
+        with patch.object(client, "call", return_value=payload):
+            cats = client.categories("p")
+        self.assertEqual([c["id"] for c in cats], ["c1", "c2"])
+        self.assertEqual(cats[0]["group"], "Fees")
+        self.assertTrue(cats[1]["hidden"])
+        self.assertNotIn("c3", [c["id"] for c in cats])       # internal group excluded
+
+    def test_internal_groups_can_be_asked_for(self):
+        payload = {"data": {"category_groups": [
+            {"id": "g2", "name": "Internal", "internal": True,
+             "categories": [{"id": "c3", "name": "Inflow"}]}]}}
+        client = api.Ynab("x")
+        with patch.object(client, "call", return_value=payload):
+            cats = client.categories("p", include_internal=True)
+        self.assertEqual([c["id"] for c in cats], ["c3"])
+
+
 class CurrencyList(unittest.TestCase):
     def setUp(self):
         api._rate_cache.clear()

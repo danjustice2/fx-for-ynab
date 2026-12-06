@@ -40,6 +40,28 @@ class TokenSources(unittest.TestCase):
                 patch.object(Path, "home", return_value=self.root):
             self.assertEqual(self.st.token(), "from-credentials")
 
+    def test_old_single_budget_config_is_migrated_on_open(self):
+        import json
+        self.st.config_path.write_text(json.dumps({
+            "plan_id": "p1", "plan_name": "Old Budget", "base": "DKK",
+            "fee_category_id": "cat1", "accounts": {"a": {"currency": "USD"}},
+            "auto_interval_min": 60, "password_hash": "x"}))
+        reopened = Store(self.root)
+        cfg = reopened.config()
+        self.assertNotIn("plan_id", cfg)
+        self.assertEqual(cfg["auto_interval_min"], 60)
+        self.assertEqual(cfg["budgets"], {"p1": {
+            "name": "Old Budget", "base": "DKK", "fee_category_id": "cat1",
+            "accounts": {"a": {"currency": "USD"}}}})
+
+    def test_migration_is_idempotent(self):
+        import json
+        self.st.config_path.write_text(json.dumps({"plan_id": "p1", "accounts": {}}))
+        Store(self.root)
+        once = json.loads(self.st.config_path.read_text())
+        Store(self.root)
+        self.assertEqual(once, json.loads(self.st.config_path.read_text()))
+
     def test_no_token_anywhere_is_empty_not_an_error(self):
         with patch.dict(os.environ, {}, clear=True), \
                 patch.object(Path, "home", return_value=self.root):

@@ -44,12 +44,12 @@ Open <http://localhost:8098> and:
 1. Paste a **YNAB personal access token** (YNAB → *Account Settings* →
    *Developer Settings* → *New Token*).
 2. Choose a password for the app.
-3. Pick the budget. One container serves one budget; the budget's own currency is
-   detected from YNAB, not asked for.
-4. **Add account** → pick the foreign-currency account, pick the currency it is
-   really kept in, and optionally a start date. Everything can be edited later
-   from the account card, including the currency, so nothing here requires a
-   config file.
+3. **Budgets** → connect one or more budgets. Each budget's own currency is
+   detected from YNAB, not asked for, and each keeps its own fee category.
+4. **Add account** → pick the foreign-currency account (grouped by budget), pick
+   the currency it is really kept in, and optionally a start date. Everything can
+   be edited later from the account card, including the currency, so nothing here
+   requires a config file.
 5. **Preview** → the table shows every transaction that would change, at the
    day's ECB rate. **Convert** writes them.
 
@@ -64,8 +64,12 @@ docker run -d --name ynab-fx -p 127.0.0.1:8098:8080 -v ynab-fx-data:/data ynab-f
 
 ## The web UI
 
-- **Accounts** — one card per mapped account: currency, last run, *Preview*,
-  *Turn auto on/off*, *Remove*. Removing only forgets the mapping; YNAB is untouched.
+- **Accounts** — one section per connected budget, headed with its name and
+  currency, so two budgets never blur together. Each card: currency, last run,
+  *Preview*, *Edit*, *Auto on/off*, *Remove*. Removing only forgets the mapping;
+  YNAB is untouched.
+- **Budgets** — connect or disconnect budgets. Disconnecting forgets that
+  budget's account mappings and leaves the others alone.
 - **Preview** — date, payee, memo, original amount, converted amount, net change,
   and a count of what is being left alone and why.
 - **Runs** — every conversion with its rate, counts and per-transaction errors.
@@ -93,6 +97,17 @@ configure. Compose binds it to `127.0.0.1` on purpose — do not publish it raw.
   a fee line in the category chosen in Settings. The fee is scaled from units to
   milliunits, so 3.50 USD at 6.8842 becomes 24.095 DKK. A fee noted on a transfer
   is reported instead of split, because YNAB does not allow splits on transfers.
+
+## Several budgets at once
+
+A budget is the unit of currency: YNAB stores one currency per budget, so a
+budget's currency and its fee category live with that budget, not with the
+instance. Connect as many as you like from **Budgets**; the dashboard groups
+accounts under each one, and `apply` walks them all.
+
+The one thing to keep straight: a YNAB account belongs to exactly one budget, so
+account ids are only meaningful inside theirs. That is why the mapping sits under
+the budget and why disconnecting a budget drops its mappings.
 
 ## Currencies and rates
 
@@ -180,7 +195,6 @@ like the token itself.
 - Crypto tokens are deliberately not offered; the picker is fiat only.
 - Personal access tokens only, no YNAB OAuth app. For self-hosting that is the
   point: no client secret, no redirect URI, no registration.
-- One budget per instance. Want a second? Run a second container with its own volume.
 - There is no undo button. The original amount and rate are in the memo, but
   reverting is manual.
 - No custom/fixed rate override yet: the rate is the published daily fix, not a

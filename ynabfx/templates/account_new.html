@@ -6,35 +6,44 @@
   <form method="post" class="card">
     <input type="hidden" name="csrf" value="{{ csrf() }}">
     <label>YNAB account
-      <select name="account_id" required>
+      <select name="account" required>
         <option value="">- pick one -</option>
-        {% for a in accounts %}
-        <option value="{{ a.id }}" {% if a.id in configured %}disabled{% endif %}>
-          {{ a.name }} ({{ a.type }}, {{ '%.2f'|format(a.balance / 1000) }})
-          {% if a.id in configured %}- already added{% endif %}
-        </option>
+        {% for g in choices %}
+        <optgroup label="{{ g.name }} ({{ g.base }})">
+          {% for a in g.accounts %}
+          <option value="{{ g.plan_id }}|{{ a.id }}"
+                  {% if (g.plan_id, a.id) in configured %}disabled{% endif %}>
+            {{ a.name }} ({{ a.type }}, {{ '%.2f'|format(a.balance / 1000) }})
+            {% if (g.plan_id, a.id) in configured %}- already added{% endif %}
+          </option>
+          {% endfor %}
+        </optgroup>
         {% endfor %}
       </select>
     </label>
+    {% if not choices %}
+    <p class="hint">No budget is connected yet. <a href="{{ url_for('budgets_page') }}">Connect
+      one first</a>.</p>
+    {% endif %}
     <label>Currency that account is really kept in
       <select name="currency" required>
         <option value="">- pick the account's own currency -</option>
         <optgroup label="ECB reference rates">
         {% for code, name in currencies|dictsort %}
-          {% if code != base %}<option value="{{ code }}">{{ code }} &middot; {{ name }}</option>{% endif %}
+          <option value="{{ code }}">{{ code }} &middot; {{ name }}</option>
         {% endfor %}
         </optgroup>
         <optgroup label="Other currencies (daily market rate)">
         {% for code, name in other_currencies|dictsort %}
-          {% if code != base %}<option value="{{ code }}">{{ code }} &middot; {{ name }}</option>{% endif %}
+          <option value="{{ code }}">{{ code }} &middot; {{ name }}</option>
         {% endfor %}
         </optgroup>
       </select>
     </label>
-    <p class="hint">This is the currency the account's transactions are entered in, not the
-      budget's ({{ base }}). Converting turns each transaction into {{ base }}. The ECB
-      publishes about 30 currencies; for the rest the daily market rate is used and the
-      source is shown on every preview and in the run log.</p>
+    <p class="hint">The currency the account's transactions are entered in - not the budget's
+      own (each budget here shows its currency in the account picker). The ECB publishes about
+      30 currencies; for the rest the daily market rate is used and the source is shown on
+      every preview and in the run log.</p>
     <label>Only look at transactions since (optional)
       <input type="date" name="since">
     </label>

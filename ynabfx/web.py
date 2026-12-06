@@ -1,4 +1,4 @@
-"""ynab-fx web app: connect a budget, map accounts, preview, convert."""
+"""ynab-fx web app: connect budgets, map accounts, preview, convert."""
 from __future__ import annotations
 
 import json
@@ -22,8 +22,7 @@ def auto_due(cfg: dict, last_auto_at: float | None, now: float) -> bool:
         interval = 0
     if interval <= 0:
         return False
-    if not any(core.entry_meta(e).get("auto")
-               for e in (cfg.get("accounts") or {}).values()):
+    if not any(a.meta.get("auto") for a in core.all_accounts(cfg)):
         return False
     return last_auto_at is None or now - last_auto_at >= interval * 60
 
@@ -53,20 +52,8 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     def cfg() -> dict:
         return st.config()
 
-    def plan_id() -> str:
-        pid = cfg().get("plan_id")
-        if not pid:
-            raise RuntimeError("no plan configured")
-        return pid
-
-    def base_currency() -> str:
-        return (cfg().get("base") or "DKK").upper()
-
-    def current_plan() -> dict:
-        try:
-            return ynab().plan(plan_id())
-        except api.YnabError:
-            return {}
+    def budgets() -> dict[str, dict]:
+        return core.budgets(cfg())
 
     def ensure_csrf() -> str:
         tok = session.get("csrf")
@@ -74,6 +61,19 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
             tok = secrets.token_urlsafe(24)
             session["csrf"] = tok
         return tok
+
+    def account_name(client: api.Ynab, plan_id: str, account_id: str) -> str:
+        try:
+            return next((a["name"] for a in client.accounts(plan_id)
+                         if a["id"] == account_id), account_id[:8])
+        except api.YnabError:
+            return account_id[:8]
+
+    def currency_choices() -> tuple[dict, dict]:
+        table = api.currencies()
+        ecb = api.ecb_currencies()
+        return ({c: n for c, n in table.items() if c in ecb},
+                {c: n for c, n in table.items() if c not in ecb})
 
     @app.before_request
     def secure_cookie():
@@ -103,8 +103,10 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
 
     @app.context_processor
     def inject():
-        return {"csrf": ensure_csrf, "plan_name": cfg().get("plan_name", ""),
-                "base": base_currency(), "data_dir": str(st.root)}
+        names = {pid: b.get("name") or pid[:8] for pid, b in budgets().items()}
+        return {"csrf": ensure_csrf, "data_dir": str(st.root),
+                "budget_names": names, "budget_count": len(names),
+                "version": __version__}
 
     def login_required(fn):
         @wraps(fn)
@@ -118,7 +120,8 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
 
     @app.get("/healthz")
     def healthz():
-        return {"ok": True, "configured": bool(cfg().get("plan_id") and st.has_password)}
+        return {"ok": True, "budgets": len(budgets()),
+                "configured": bool(budgets() and st.has_password)}
 
     @app.route("/setup", methods=["GET", "POST"])
     def setup():
@@ -149,7 +152,7 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                     session.clear()
                     session["ok"] = True
                     session["csrf"] = secrets.token_urlsafe(24)
-                    return redirect(url_for("choose_plan"))
+                    return redirect(url_for("budgets_page"))
         return render_template("setup.html")
 
     @app.route("/login", methods=["GET", "POST"])
@@ -174,11 +177,11 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
         session.clear()
         return redirect(url_for("login"))
 
-    # ---------------------------------------------------------------- plan
+    # ---------------------------------------------------------------- budgets
 
-    @app.route("/plan", methods=["GET", "POST"])
+    @app.route("/budgets", methods=["GET", "POST"])
     @login_required
-    def choose_plan():
+    def budgets_page():
         client = ynab()
         try:
             plans = client.plans()
@@ -189,49 +192,69 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
             chosen = request.form.get("plan_id") or ""
             if chosen not in {p["id"] for p in plans}:
                 abort(400, "unknown plan")
-            p = next(p for p in plans if p["id"] == chosen)
-            base = client.base_currency(chosen, "DKK")
-            old = cfg().get("plan_id")
-            if old and old != chosen and (cfg().get("accounts") or {}):
-                st.update_config(plan_id=chosen, plan_name=p.get("name", ""), base=base,
-                                 accounts={})
-                flash("Budget changed. Account mappings were cleared: YNAB account ids "
-                      "belong to one budget, so the old ones would be meaningless here. "
-                      "Nothing in YNAB was touched.", "ok")
+            c = cfg()
+            if chosen in core.budgets(c):
+                flash("That budget is already connected.", "ok")
             else:
-                st.update_config(plan_id=chosen, plan_name=p.get("name", ""), base=base)
-            return redirect(url_for("dashboard"))
-        return render_template("choose_plan.html", plans=plans,
-                               current=cfg().get("plan_id"))
+                p = next(p for p in plans if p["id"] == chosen)
+                c.setdefault("budgets", {})[chosen] = {
+                    "name": p.get("name", ""),
+                    "base": client.base_currency(chosen, "DKK"),
+                    "fee_category_id": None,
+                    "accounts": {},
+                }
+                st.save_config(c)
+                flash(f"Added {p.get('name', 'budget')}. Now map an account from it.", "ok")
+            return redirect(url_for("budgets_page"))
+        return render_template("budgets.html", plans=plans, connected=core.budgets(cfg()))
+
+    @app.post("/budgets/<plan_id>/remove")
+    @login_required
+    def remove_budget(plan_id):
+        c = cfg()
+        b = (c.get("budgets") or {}).pop(plan_id, None)
+        if b is None:
+            abort(404)
+        st.save_config(c)
+        flash(f"Removed {b.get('name') or plan_id[:8]} and its account mappings. "
+              f"Nothing in YNAB was touched.", "ok")
+        return redirect(url_for("budgets_page"))
+
+    @app.get("/plan")
+    @login_required
+    def plan_alias():
+        return redirect(url_for("budgets_page"))
 
     # ---------------------------------------------------------------- dashboard
 
     @app.get("/")
     @login_required
     def dashboard():
-        if not cfg().get("plan_id"):
-            return redirect(url_for("choose_plan"))
-        accounts_cfg = cfg().get("accounts") or {}
+        if not budgets():
+            return redirect(url_for("budgets_page"))
         client = ynab()
-        try:
-            ynab_accounts = {a["id"]: a for a in client.accounts(plan_id())}
-        except api.YnabError as e:
-            flash(str(e), "error")
-            ynab_accounts = {}
-        cards = []
-        for acc_id, entry in sorted(accounts_cfg.items(),
-                                    key=lambda kv: (ynab_accounts.get(kv[0], {}).get("name") or "")):
-            meta = core.entry_meta(entry)
-            cards.append({
-                "id": acc_id,
-                "name": ynab_accounts.get(acc_id, {}).get("name") or meta.get("name") or acc_id[:8],
-                "currency": core.entry_currency(entry),
-                "auto": bool(meta.get("auto")),
-                "closed": bool(ynab_accounts.get(acc_id, {}).get("closed")),
-                "last": st.last_run(acc_id),
-            })
-        return render_template("dashboard.html", cards=cards,
-                               plan=current_plan(), runs=st.runs(limit=5))
+        groups = []
+        for plan_id, b in budgets().items():
+            try:
+                live = {a["id"]: a for a in client.accounts(plan_id)}
+            except api.YnabError as e:
+                flash(str(e), "error")
+                live = {}
+            cards = []
+            for acc_id, entry in (b.get("accounts") or {}).items():
+                meta = core.entry_meta(entry)
+                cards.append({
+                    "id": acc_id,
+                    "name": live.get(acc_id, {}).get("name") or meta.get("name") or acc_id[:8],
+                    "currency": core.entry_currency(entry),
+                    "auto": bool(meta.get("auto")),
+                    "closed": bool(live.get(acc_id, {}).get("closed")),
+                    "last": st.last_run(acc_id),
+                })
+            cards.sort(key=lambda c: c["name"].lower())
+            groups.append({"plan_id": plan_id, "name": b.get("name") or plan_id[:8],
+                           "base": (b.get("base") or "DKK").upper(), "cards": cards})
+        return render_template("dashboard.html", groups=groups, runs=st.runs(limit=5))
 
     # ---------------------------------------------------------------- accounts
 
@@ -240,27 +263,42 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     def add_account():
         client = ynab()
         try:
-            accounts = [a for a in client.accounts(plan_id())
-                        if not a.get("closed") and not a.get("deleted")]
+            plans = client.plans()
         except api.YnabError as e:
             flash(str(e), "error")
-            accounts = []
-        configured = set((cfg().get("accounts") or {}).keys())
-        base = base_currency()
-        cur_table = api.currencies()
-        ecb = api.ecb_currencies()
-        ecb_list = {c: n for c, n in cur_table.items() if c in ecb}
-        other_list = {c: n for c, n in cur_table.items() if c not in ecb}
+            plans = []
+        connected = budgets()
+        # accounts per connected budget only: you cannot map an account from a
+        # budget you have not added here
+        choices = []
+        for plan_id, b in connected.items():
+            try:
+                accs = [a for a in client.accounts(plan_id)
+                        if not a.get("closed") and not a.get("deleted")]
+            except api.YnabError:
+                accs = []
+            choices.append({"plan_id": plan_id, "name": b.get("name") or plan_id[:8],
+                            "base": (b.get("base") or "DKK").upper(),
+                            "accounts": accs})
+        configured = {(a.plan_id, a.account_id) for a in core.all_accounts(cfg())}
+        ecb_list, other_list = currency_choices()
 
         if request.method == "POST":
-            acc_id = request.form.get("account_id") or ""
+            raw = request.form.get("account") or ""
+            plan_id, _, acc_id = raw.partition("|")
             currency = (request.form.get("currency") or "").upper()
-            if acc_id not in {a["id"] for a in accounts}:
+            budget = connected.get(plan_id)
+            if not budget:
+                abort(400, "unknown budget")
+            valid = {a["id"] for g in choices if g["plan_id"] == plan_id
+                     for a in g["accounts"]}
+            base = (budget.get("base") or "DKK").upper()
+            if acc_id not in valid:
                 abort(400, "unknown account")
             if not currency or currency == base:
-                flash(f"Pick the currency that account is really kept in - "
-                      f"not {base}, that is the budget's own.", "error")
-            elif currency not in cur_table:
+                flash(f"Pick the currency that account is really kept in - not {base}, "
+                      f"that is this budget's own.", "error")
+            elif currency not in api.currencies():
                 flash("Pick a currency from the list.", "error")
             else:
                 entry = {"currency": currency,
@@ -269,75 +307,63 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                 if since:
                     entry["since"] = since
                 c = cfg()
-                c.setdefault("accounts", {})[acc_id] = entry
+                c["budgets"][plan_id].setdefault("accounts", {})[acc_id] = entry
                 st.save_config(c)
                 flash("Account added. Preview it, then convert.", "ok")
                 return redirect(url_for("preview", account_id=acc_id))
-        return render_template("account_new.html", accounts=accounts,
-                               configured=configured, base=base,
-                               currencies=ecb_list, other_currencies=other_list)
+        return render_template("account_new.html", choices=choices, connected=connected,
+                               configured=configured, currencies=ecb_list,
+                               other_currencies=other_list, plans=plans)
+
+    def ref_or_404(account_id: str) -> core.AccountRef:
+        ref = core.find_account(cfg(), account_id)
+        if ref is None:
+            abort(404)
+        return ref
 
     @app.route("/accounts/<account_id>/edit", methods=["GET", "POST"])
     @login_required
     def edit_account(account_id):
-        c = cfg()
-        accounts = c.get("accounts") or {}
-        entry = accounts.get(account_id)
-        if entry is None:
-            abort(404)
-        meta = core.entry_meta(entry)
-        currency = core.entry_currency(entry)
+        ref = ref_or_404(account_id)
         client = ynab()
-        try:
-            name = next((a["name"] for a in client.accounts(plan_id())
-                         if a["id"] == account_id), account_id[:8])
-        except api.YnabError:
-            name = account_id[:8]
-        cur_table = api.currencies()
-        ecb = api.ecb_currencies()
+        name = account_name(client, ref.plan_id, account_id)
+        ecb_list, other_list = currency_choices()
+        table = api.currencies()
         if request.method == "POST":
-            new_cur = (request.form.get("currency") or currency).upper()
+            new_cur = (request.form.get("currency") or ref.currency).upper()
             since = (request.form.get("since") or "").strip()
-            if new_cur not in cur_table:
+            if new_cur not in table:
                 flash("Pick a currency from the list.", "error")
-            elif new_cur == base_currency():
-                flash(f"{new_cur} is the budget's own currency, so there is nothing to "
+            elif new_cur == ref.base:
+                flash(f"{new_cur} is this budget's own currency, so there is nothing to "
                       f"convert.", "error")
             else:
-                entry = {"currency": new_cur,
-                         "auto": request.form.get("auto") == "on"}
+                entry = {"currency": new_cur, "auto": request.form.get("auto") == "on"}
                 if since:
                     entry["since"] = since
-                if meta.get("name"):
-                    entry["name"] = meta["name"]
-                accounts[account_id] = entry
-                c["accounts"] = accounts
+                if ref.meta.get("name"):
+                    entry["name"] = ref.meta["name"]
+                c = cfg()
+                c["budgets"][ref.plan_id]["accounts"][account_id] = entry
                 st.save_config(c)
-                if new_cur != currency:
+                if new_cur != ref.currency:
                     flash(f"Currency is now {new_cur}. Transactions already converted keep "
                           f"the rate recorded in their memo; nothing is re-converted.", "ok")
                 else:
                     flash("Account saved.", "ok")
                 return redirect(url_for("dashboard"))
         return render_template("account_edit.html", name=name, account_id=account_id,
-                               currency=currency, meta=meta, base=base_currency(),
-                               currencies={k: v for k, v in cur_table.items() if k in ecb},
-                               other_currencies={k: v for k, v in cur_table.items()
-                                                 if k not in ecb})
+                               ref=ref, currency=ref.currency, meta=ref.meta,
+                               currencies=ecb_list, other_currencies=other_list)
 
     @app.post("/accounts/<account_id>/auto")
     @login_required
     def toggle_auto(account_id):
-        c = cfg()
-        accounts = c.get("accounts") or {}
-        entry = accounts.get(account_id)
-        if entry is None:
-            abort(404)
-        if isinstance(entry, str):
-            entry = {"currency": entry}
+        ref = ref_or_404(account_id)
+        entry = dict(ref.entry) if isinstance(ref.entry, dict) else {"currency": ref.currency}
         entry["auto"] = not entry.get("auto")
-        accounts[account_id] = entry
-        c["accounts"] = accounts
+        c = cfg()
+        c["budgets"][ref.plan_id]["accounts"][account_id] = entry
         st.save_config(c)
         flash("Automatic conversion " + ("enabled." if entry["auto"] else "disabled."), "ok")
         return redirect(url_for("dashboard"))
@@ -345,9 +371,9 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     @app.post("/accounts/<account_id>/delete")
     @login_required
     def delete_account(account_id):
+        ref = ref_or_404(account_id)
         c = cfg()
-        if (c.get("accounts") or {}).pop(account_id, None) is None:
-            abort(404)
+        c["budgets"][ref.plan_id]["accounts"].pop(account_id, None)
         st.save_config(c)
         flash("Removed from this app. Nothing in YNAB was touched.", "ok")
         return redirect(url_for("dashboard"))
@@ -357,59 +383,48 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     @app.get("/accounts/<account_id>")
     @login_required
     def preview(account_id):
-        c = cfg()
-        entry = (c.get("accounts") or {}).get(account_id)
-        if entry is None:
-            abort(404)
-        meta = core.entry_meta(entry)
-        currency = core.entry_currency(entry)
+        ref = ref_or_404(account_id)
         client = ynab()
+        scoped = core.account_map((budgets().get(ref.plan_id) or {}).get("accounts"))
         try:
-            pv = core.preview(client, plan_id(), account_id, currency, base_currency(),
-                              core.account_map(c), since=meta.get("since"),
-                              fee_category=c.get("fee_category_id"))
+            pv = core.preview(client, ref.plan_id, account_id, ref.currency, ref.base,
+                              scoped, since=ref.meta.get("since"),
+                              fee_category=ref.fee_category_id)
         except api.YnabError as e:
             flash(str(e), "error")
             return redirect(url_for("dashboard"))
-        name = next((a["name"] for a in client.accounts(plan_id()) if a["id"] == account_id),
-                    account_id[:8])
-        return render_template("preview.html", pv=pv, name=name, account_id=account_id,
-                               last=st.last_run(account_id), meta=meta)
+        return render_template("preview.html", pv=pv, ref=ref, meta=ref.meta,
+                               name=account_name(client, ref.plan_id, account_id),
+                               account_id=account_id, last=st.last_run(account_id))
 
     @app.post("/accounts/<account_id>/convert")
     @login_required
     def convert(account_id):
-        c = cfg()
-        entry = (c.get("accounts") or {}).get(account_id)
-        if entry is None:
-            abort(404)
-        currency = core.entry_currency(entry)
+        ref = ref_or_404(account_id)
         rate = 0.0
         try:
             rate = float(request.form.get("rate") or 0)
         except ValueError:
             abort(400, "bad rate")
-        rate_date = (request.form.get("rate_date") or "").strip()
         if rate <= 0:
             abort(400, "bad rate")
+        rate_date = (request.form.get("rate_date") or "").strip()
         client = ynab()
-        pv = core.preview(client, plan_id(), account_id, currency, base_currency(),
-                          core.account_map(c), since=core.entry_meta(entry).get("since"))
+        scoped = core.account_map((budgets().get(ref.plan_id) or {}).get("accounts"))
+        pv = core.preview(client, ref.plan_id, account_id, ref.currency, ref.base, scoped,
+                          since=ref.meta.get("since"))
         if abs(rate / pv.rate - 1) > 0.2:
             flash("The rate moved more than 20% since that preview was opened - "
                   "reload it and convert again.", "error")
             return redirect(url_for("preview", account_id=account_id))
-        result = core.apply(client, plan_id(), account_id, currency, base_currency(),
-                            core.account_map(c), rate, rate_date,
-                            fee_category=c.get("fee_category_id"), rows=pv.todo)
-        name = next((a["name"] for a in client.accounts(plan_id()) if a["id"] == account_id),
-                    account_id[:8])
-        run_id = st.log_run(account_id=account_id, account_name=name, currency=currency,
-                            base=base_currency(), rate=rate, rate_date=rate_date,
-                            source=pv.source,
-                            converted=result["converted"], skipped=len(pv.rows) - len(pv.todo),
-                            fees=result["fees"], errors=result["errors"],
-                            trigger="manual")
+        result = core.apply(client, ref.plan_id, account_id, ref.currency, ref.base, scoped,
+                            rate, rate_date, fee_category=ref.fee_category_id, rows=pv.todo)
+        name = account_name(client, ref.plan_id, account_id)
+        run_id = st.log_run(account_id=account_id, account_name=name, currency=ref.currency,
+                            base=ref.base, rate=rate, rate_date=rate_date, source=pv.source,
+                            plan_id=ref.plan_id, converted=result["converted"],
+                            skipped=len(pv.rows) - len(pv.todo), fees=result["fees"],
+                            errors=result["errors"], trigger="manual")
         if result["errors"]:
             flash(f"{len(result['errors'])} transaction(s) failed - see the run log.", "error")
         else:
@@ -436,28 +451,38 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     def settings():
         client = ynab()
         c = cfg()
-        cats = []
-        try:
-            cats = [x for x in client.categories(plan_id()) if not x["hidden"]]
-        except api.YnabError:
-            pass
         cur_table = api.currencies()
+        # categories are budget-scoped, so fetch per connected budget
+        cats: dict[str, list] = {}
+        for plan_id in budgets():
+            try:
+                cats[plan_id] = [x for x in client.categories(plan_id) if not x["hidden"]]
+            except api.YnabError:
+                cats[plan_id] = []
         if request.method == "POST":
             action = request.form.get("action")
             if action == "general":
-                base = (request.form.get("base") or base_currency()).upper()
-                fee_cat = request.form.get("fee_category_id") or None
-                raw_interval = (request.form.get("auto_interval_min") or "0").strip()
+                raw = (request.form.get("auto_interval_min") or "0").strip()
                 try:
-                    interval = max(0, min(int(raw_interval), 10080))   # 0 = off, 7 days max
+                    interval = max(0, min(int(raw), 10080))       # 0 = off, 7 days max
                 except ValueError:
                     interval = 0
+                st.update_config(auto_interval_min=interval)
+                flash("Schedule saved.", "ok")
+            elif action == "budget":
+                plan_id = request.form.get("plan_id") or ""
+                b = (c.get("budgets") or {}).get(plan_id)
+                if b is None:
+                    abort(404)
+                base = (request.form.get("base") or b.get("base") or "DKK").upper()
                 if base not in cur_table:
                     flash(f"{base} is not a currency this app can fetch rates for.", "error")
                 else:
-                    st.update_config(base=base, fee_category_id=fee_cat,
-                                     auto_interval_min=interval)
-                    flash("Settings saved.", "ok")
+                    b["base"] = base
+                    b["fee_category_id"] = request.form.get("fee_category_id") or None
+                    c["budgets"][plan_id] = b
+                    st.save_config(c)
+                    flash(f"Saved {b.get('name') or plan_id[:8]}.", "ok")
             elif action == "token":
                 tok = (request.form.get("token") or "").strip()
                 try:
@@ -482,13 +507,12 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                     return redirect(url_for("settings"))
             return redirect(url_for("settings"))
         interval = c.get("auto_interval_min") or 0
-        return render_template("settings.html", cats=cats, cfg=c,
+        auto_accounts = [f"{a.currency} ({a.plan_name or a.plan_id[:8]})"
+                         for a in core.all_accounts(c) if a.meta.get("auto")]
+        return render_template("settings.html", cfg=c, budgets=budgets(), cats=cats,
                                token_hint=(st.token()[-4:] if st.token() else ""),
-                               auto_interval=interval, currencies=cur_table,
-                               auto_accounts=[core.entry_currency(e) for e in
-                                              (c.get("accounts") or {}).values()
-                                              if core.entry_meta(e).get("auto")],
-                               version=__version__)
+                               auto_interval=interval, auto_accounts=auto_accounts,
+                               currencies=cur_table, version=__version__)
 
     # ---------------------------------------------------------------- errors
 
@@ -514,38 +538,33 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
 
 
 def run_auto(app) -> list[dict]:
-    """One pass over the accounts flagged auto. Used by the scheduler and tests."""
+    """One pass over every account flagged auto, across all budgets."""
     st = app.store  # type: ignore[attr-defined]
     cfg = st.config()
-    if not cfg.get("plan_id"):
-        return []
     token = st.token()
-    if not token:
+    if not token or not core.budgets(cfg):
         return []
     client = api.Ynab(token)
-    accounts = core.account_map(cfg)
     done = []
-    for acc_id, entry in (cfg.get("accounts") or {}).items():
-        meta = core.entry_meta(entry)
-        if not meta.get("auto"):
+    for ref in core.all_accounts(cfg):
+        if not ref.meta.get("auto"):
             continue
-        currency = core.entry_currency(entry)
-        pv = core.preview(client, cfg["plan_id"], acc_id, currency,
-                          (cfg.get("base") or "DKK").upper(), accounts,
-                          since=meta.get("since"), fee_category=cfg.get("fee_category_id"))
+        scoped = core.account_map((core.budgets(cfg).get(ref.plan_id) or {}).get("accounts"))
+        pv = core.preview(client, ref.plan_id, ref.account_id, ref.currency, ref.base,
+                          scoped, since=ref.meta.get("since"),
+                          fee_category=ref.fee_category_id)
         if not pv.todo:
             continue
-        result = core.apply(client, cfg["plan_id"], acc_id, currency,
-                            (cfg.get("base") or "DKK").upper(), accounts,
-                            pv.rate, pv.rate_date, fee_category=cfg.get("fee_category_id"),
-                            rows=pv.todo)
-        st.log_run(account_id=acc_id, account_name=meta.get("name") or acc_id[:8],
-                   currency=currency, base=(cfg.get("base") or "DKK").upper(),
-                   rate=pv.rate, rate_date=pv.rate_date, source=pv.source,
-                   converted=result["converted"],
-                   skipped=len(pv.rows) - len(pv.todo), fees=result["fees"],
-                   errors=result["errors"], trigger="auto")
-        done.append({"account_id": acc_id, "converted": result["converted"]})
+        result = core.apply(client, ref.plan_id, ref.account_id, ref.currency, ref.base,
+                            scoped, pv.rate, pv.rate_date,
+                            fee_category=ref.fee_category_id, rows=pv.todo)
+        st.log_run(account_id=ref.account_id,
+                   account_name=ref.meta.get("name") or ref.account_id[:8],
+                   currency=ref.currency, base=ref.base, rate=pv.rate,
+                   rate_date=pv.rate_date, source=pv.source, plan_id=ref.plan_id,
+                   converted=result["converted"], skipped=len(pv.rows) - len(pv.todo),
+                   fees=result["fees"], errors=result["errors"], trigger="auto")
+        done.append({"account_id": ref.account_id, "converted": result["converted"]})
     return done
 
 
@@ -567,8 +586,7 @@ def start_scheduler(app) -> None:
             try:
                 with app.app_context():
                     st = app.store                      # type: ignore[attr-defined]
-                    cfg = st.config()
-                    if auto_due(cfg, st.last_auto_at(), time.time()):
+                    if auto_due(st.config(), st.last_auto_at(), time.time()):
                         run_auto(app)
             except Exception:                     # never let the thread die
                 app.logger.exception("auto conversion pass failed")

@@ -133,9 +133,24 @@ class Fields(unittest.TestCase):
 
 class ConfigShape(unittest.TestCase):
     def test_plain_string_and_object_entries(self):
-        cfg = {"accounts": {"a": "USD", "b": {"currency": "eur", "auto": True}, "c": {}}}
-        self.assertEqual(core.account_map(cfg), {"a": "USD", "b": "EUR"})
-        self.assertEqual(core.entry_meta(cfg["accounts"]["b"]), {"currency": "eur", "auto": True})
+        accounts = {"a": "USD", "b": {"currency": "eur", "auto": True}, "c": {}}
+        self.assertEqual(core.account_map(accounts), {"a": "USD", "b": "EUR"})
+        self.assertEqual(core.entry_meta(accounts["b"]), {"currency": "eur", "auto": True})
+
+    def test_budgets_keep_their_own_base_and_accounts(self):
+        cfg = {"budgets": {
+            "p1": {"name": "Home", "base": "DKK", "fee_category_id": "c1",
+                   "accounts": {"a": {"currency": "USD"}}},
+            "p2": {"name": "Abroad", "base": "EUR", "fee_category_id": None,
+                   "accounts": {"b": "GBP"}},
+        }}
+        refs = core.all_accounts(cfg)
+        self.assertEqual([(r.plan_id, r.account_id, r.base, r.currency) for r in refs],
+                         [("p1", "a", "DKK", "USD"), ("p2", "b", "EUR", "GBP")])
+        self.assertEqual(core.find_account(cfg, "b").plan_name, "Abroad")
+        self.assertIsNone(core.find_account(cfg, "nope"))
+        # the transfer map must be scoped: p2's accounts are not targets for p1
+        self.assertEqual(core.account_map(cfg["budgets"]["p1"]["accounts"]), {"a": "USD"})
 
 
 class PreviewAndApply(unittest.TestCase):

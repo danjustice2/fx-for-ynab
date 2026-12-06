@@ -31,14 +31,57 @@ def entry_meta(entry) -> dict:
     return entry if isinstance(entry, dict) else {}
 
 
-def account_map(cfg: dict) -> dict[str, str]:
-    """id -> currency for every configured account."""
+def account_map(entries: dict) -> dict[str, str]:
+    """id -> currency for one budget's configured accounts.
+
+    Transfers only ever point at accounts in the same budget, so this map must
+    be scoped per budget or a DKK account in budget A would look like a
+    cross-currency target for an account in budget B.
+    """
     out = {}
-    for acc_id, entry in (cfg.get("accounts") or {}).items():
+    for acc_id, entry in (entries or {}).items():
         cur = entry_currency(entry)
         if cur:
             out[acc_id] = cur
     return out
+
+
+def budgets(cfg: dict) -> dict[str, dict]:
+    return cfg.get("budgets") or {}
+
+
+@dataclass
+class AccountRef:
+    plan_id: str
+    plan_name: str
+    base: str
+    fee_category_id: str | None
+    account_id: str
+    entry: dict
+
+    @property
+    def currency(self) -> str:
+        return entry_currency(self.entry)
+
+    @property
+    def meta(self) -> dict:
+        return entry_meta(self.entry)
+
+
+def all_accounts(cfg: dict) -> list[AccountRef]:
+    """Every configured account, budget by budget."""
+    out: list[AccountRef] = []
+    for plan_id, b in budgets(cfg).items():
+        for acc_id, entry in (b.get("accounts") or {}).items():
+            out.append(AccountRef(plan_id=plan_id, plan_name=b.get("name", ""),
+                                  base=(b.get("base") or "DKK").upper(),
+                                  fee_category_id=b.get("fee_category_id"),
+                                  account_id=acc_id, entry=entry))
+    return out
+
+
+def find_account(cfg: dict, account_id: str) -> AccountRef | None:
+    return next((a for a in all_accounts(cfg) if a.account_id == account_id), None)
 
 
 # ---------------------------------------------------------------- rules
