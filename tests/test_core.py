@@ -205,6 +205,37 @@ class ConfigShape(unittest.TestCase):
         self.assertEqual(core.account_map(cfg["budgets"]["p1"]["accounts"]), {"a": "USD"})
 
 
+class OtherConvertersMemos(unittest.TestCase):
+    """Both existing converters write "(FX rate: …)"; a switch must not re-convert.
+
+    Shapes taken from their own documentation: rmillan writes "(FX rate: 6.8842)"
+    and older budgets carry "(CX rate: …)"; Currency Converter for YNAB writes
+    "-1,817 JPY (FX rate: 0.0087987)" — thousands separator, seven decimals.
+    """
+
+    CASES = [
+        "-1,817 JPY (FX rate: 0.0087987)",
+        "groceries | -1,817 JPY (FX rate: 0.0087987)",
+        "-1,817 JPY (FX rate: 0.0087987) · groceries",
+        "-100.00 USD (CX rate: 6.4214)",
+        "301.01 USD (FX rate: 6.4214)",
+    ]
+
+    def test_every_shape_counts_as_converted(self):
+        for memo in self.CASES:
+            with self.subTest(memo=memo):
+                t = {"id": "x", "date": "2025-03-03", "amount": -1817000,
+                     "memo": memo, "payee_name": "Tokyo"}
+                self.assertTrue(core.fx_converted(t))
+                self.assertEqual(core.fx_classify(t, "JPY", {}, "DKK"),
+                                 ("skip", "already converted"))
+
+    def test_a_memo_that_merely_mentions_a_rate_is_not_a_marker(self):
+        t = {"id": "y", "date": "2025-03-03", "amount": -1817000,
+             "memo": "asked about the FX rate at the bank", "payee_name": "Tokyo"}
+        self.assertFalse(core.fx_converted(t))
+
+
 class DateAccurateRates(unittest.TestCase):
     """A 2025 transaction converted at 2026's rate is wrong. Each row gets its date."""
 

@@ -64,16 +64,28 @@ as many budgets as you like, and each keeps its own.
 An account belongs to exactly one budget, which is why the mapping lives under the budget
 and why disconnecting a budget forgets only its own accounts.
 
-## Coming from ynab-multi-currency (rmillan)
+## Coming from another converter
 
-The old service records conversions as `100.00 USD (FX rate: 6.8842)`, prepended or appended
-around an existing note with ` · `, skips on the substring `skip`, and older budgets carry a
-deprecated `(CX rate: …)`. All of those are recognised here, so a budget it has been
-converting shows up as already converted and is left alone.
+Both existing tools mark what they have already converted in the memo, and the marker is
+recognised here — so switching never re-converts a transaction:
 
-What does **not** carry over: rmillan's per-conversion settings (offset, custom rate, start
-date, memo position) are not imported — you add the account here instead. Its split
-behaviour also differed: it refused splits, while this converts them proportionally.
+- **ynab-multi-currency (rmillan)**: `100.00 USD (FX rate: 6.8842)`, prepended or appended
+  around an existing note with ` · `; older budgets carry the deprecated `(CX rate: …)`; it
+  skips on the substring `skip`
+- **Currency Converter for YNAB**: `-1,817 JPY (FX rate: 0.0087987)` — the same marker with a
+  thousands separator and more decimals for a small rate
+
+Everything matching `(FX rate: …)` or `(CX rate: …)` shows up as already converted and is left
+alone, whichever tool wrote it. This is verified in the tests against each tool's documented
+format, including the thousands separator and the ` · ` position variants.
+
+What does **not** carry over: either tool's per-conversion settings (offset, custom rate,
+start date, memo position) are not imported — you add the account here instead. rmillan also
+refused split transactions, while this converts them proportionally.
+
+One direction only, and worth being precise about: this app recognises *their* memos. Whether
+they recognise ours is not something this project can verify — theirs is closed source — so
+treat a move back to a hosted tool as a fresh start for whatever you convert here.
 
 ## Idempotence, in one sentence
 
