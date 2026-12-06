@@ -1,4 +1,4 @@
-/* fx-for-ynab - one stylesheet, no CDN, no build step */
+/* ratefold-for-ynab - one stylesheet, no CDN, no build step */
 :root {
   --bg: #f7f7f5; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66;
   --line: #e2e2dd; --accent: #2f6f4f; --accent-ink: #fff; --warn: #a8541f;

@@ -1,6 +1,6 @@
 """Command line interface - the same engine the web app uses.
 
-    python3 fx_for_ynab.py init | accounts | rates | plan | apply
+    python3 ratefold_for_ynab.py init | accounts | rates | plan | apply
 
 Budgets live in config under `budgets`, the same shape the web UI writes, so a
 setup done in the browser can be scripted afterwards and vice versa.
@@ -20,15 +20,15 @@ from .store import Store
 def _client(st: Store) -> api.Ynab:
     tok = (os.environ.get("YNAB_TOKEN") or "").strip().removeprefix("Bearer ").strip()
     if not tok and st.is_sealed:
-        pw = os.environ.get("YNAB_FX_PASSWORD") or getpass.getpass("fx-for-ynab password: ")
+        pw = os.environ.get("YNAB_FX_PASSWORD") or getpass.getpass("ratefold-for-ynab password: ")
         try:
             tok = st.unseal_token(pw)
         except sealing.BadPassword as e:
-            print(f"fx-for-ynab: {e}", file=sys.stderr)
+            print(f"ratefold-for-ynab: {e}", file=sys.stderr)
             raise SystemExit(4) from e
     tok = tok or st.token()
     if not tok:
-        print("fx-for-ynab: no YNAB token: run `fx-for-ynab init --token <pat>` or export "
+        print("ratefold-for-ynab: no YNAB token: run `ratefold-for-ynab init --token <pat>` or export "
               "YNAB_TOKEN", file=sys.stderr)
         raise SystemExit(4)
     return api.Ynab(tok)
@@ -41,10 +41,10 @@ def cmd_init(st: Store, args) -> int:
         api.Ynab(token).plans()              # raises if the token is no good
         if cfg.get("password_hash"):
             pw = args.password or os.environ.get("YNAB_FX_PASSWORD") or \
-                getpass.getpass("fx-for-ynab password (encrypts the token): ")
+                getpass.getpass("ratefold-for-ynab password (encrypts the token): ")
             st.seal_token(token, pw)
         else:
-            print("fx-for-ynab: no password set yet, so the token is stored with the key file; "
+            print("ratefold-for-ynab: no password set yet, so the token is stored with the key file; "
                   "set a password in the web UI to seal it", file=sys.stderr)
             st.put_token(token)
     if args.plan:
@@ -58,7 +58,7 @@ def cmd_init(st: Store, args) -> int:
     print(f"config at {st.config_path}")
     if not core.budgets(st.config()):
         print("no budget connected yet: `init --plan <id>` or use the web UI")
-    print("next: fx_for_ynab.py accounts   # ids to map")
+    print("next: ratefold_for_ynab.py accounts   # ids to map")
     return 0
 
 
@@ -100,7 +100,7 @@ def cmd_plan(st: Store, args) -> int:
     currency = (args.currency or (ref.currency if ref else "")).upper()
     base = (args.base or (ref.base if ref else "DKK")).upper()
     if not currency:
-        print("fx-for-ynab: --currency is required for an account that is not configured",
+        print("ratefold-for-ynab: --currency is required for an account that is not configured",
               file=sys.stderr)
         return 2
     pv = core.preview(client, plan, args.account, currency, base, _scope(cfg, plan),
@@ -127,7 +127,7 @@ def cmd_apply(st: Store, args) -> int:
             if (not args.account or r.account_id == args.account)
             and (not args.plan or r.plan_id == args.plan)]
     if not refs:
-        print(f"fx-for-ynab: no matching accounts in {st.config_path}", file=sys.stderr)
+        print(f"ratefold-for-ynab: no matching accounts in {st.config_path}", file=sys.stderr)
         return 2
     client = _client(st)
     total_conv = total_skip = total_fee = 0
@@ -185,9 +185,9 @@ def cmd_autostart(st: Store, args) -> int:
 
 def main(argv: list[str] | None = None) -> int:
     p = argparse.ArgumentParser(
-        prog="fx-for-ynab",
+        prog="ratefold-for-ynab",
         description="Convert foreign-currency YNAB accounts into each budget's own currency.")
-    p.add_argument("--data", help="data directory (default: $YNAB_FX_DATA or ~/.local/state/fx-for-ynab)")
+    p.add_argument("--data", help="data directory (default: $YNAB_FX_DATA or ~/.local/state/ratefold-for-ynab)")
     sub = p.add_subparsers(dest="cmd", required=True)
 
     s = sub.add_parser("init", help="store a token and optionally connect a budget")

@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import patch
 
-from fx_for_ynab import api, core
+from ratefold_for_ynab import api, core
 
 RATE = 6.8842          # 1 USD = 6.8842 DKK, the direction the engine must use
 ACCS = {"acct_usd": "USD", "acct_dkk": "DKK"}
@@ -15,7 +15,7 @@ def setUpModule():
     """No test may reach the rate feeds. Individual tests re-patch to return data."""
     global _offline
     from unittest.mock import patch as _patch
-    _offline = _patch("fx_for_ynab.api.rate_series", return_value=({}, ""))
+    _offline = _patch("ratefold_for_ynab.api.rate_series", return_value=({}, ""))
     _offline.start()
 
 
@@ -218,8 +218,8 @@ class DateAccurateRates(unittest.TestCase):
         self.series = {"2025-03-03": 6.50, "2025-03-06": 6.60, "2025-03-07": 6.70}
 
     def preview(self, series=None):
-        with patch("fx_for_ynab.api.rate_for", return_value=(6.90, "2026-12-04", "ECB")), \
-             patch("fx_for_ynab.api.rate_series", return_value=(series if series is not None
+        with patch("ratefold_for_ynab.api.rate_for", return_value=(6.90, "2026-12-04", "ECB")), \
+             patch("ratefold_for_ynab.api.rate_series", return_value=(series if series is not None
                                                                else self.series, "ECB")):
             return core.preview(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS)
 
@@ -246,8 +246,8 @@ class DateAccurateRates(unittest.TestCase):
 
     def test_apply_writes_each_rows_own_rate_into_the_memo(self):
         pv = self.preview()
-        with patch("fx_for_ynab.api.rate_for", return_value=(6.90, "2026-12-04", "ECB")), \
-             patch("fx_for_ynab.api.rate_series", return_value=(self.series, "ECB")):
+        with patch("ratefold_for_ynab.api.rate_for", return_value=(6.90, "2026-12-04", "ECB")), \
+             patch("ratefold_for_ynab.api.rate_series", return_value=(self.series, "ECB")):
             core.apply(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS,
                        6.90, "2026-12-04", rows=pv.todo)
         written = dict(self.ynab.puts)
@@ -278,7 +278,7 @@ class PreviewAndApply(unittest.TestCase):
 
     def pv(self):
         # the feed is asked how many DKK one USD is worth
-        with patch("fx_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")) as r:
+        with patch("ratefold_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")) as r:
             pv = core.preview(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS)
             self.assertEqual(r.call_args.args[:2], ("USD", "DKK"))
         return pv
@@ -294,7 +294,7 @@ class PreviewAndApply(unittest.TestCase):
         # the bug shipped once: asking DKK->USD gives 0.14453 for USD/DKK and
         # every amount comes out ~48x too small. Preview must ask USD->DKK, and
         # if a feed ever answers with the inverse, the result is not plausible.
-        with patch("fx_for_ynab.api.rate_for", return_value=(0.14453, "2026-12-04", "ECB")):
+        with patch("ratefold_for_ynab.api.rate_for", return_value=(0.14453, "2026-12-04", "ECB")):
             pv = core.preview(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS)
         self.assertLess(pv.rate, 1)                 # inverse answer
         converted = next(r for r in pv.rows if r.transaction["id"] == "t1").converted
@@ -312,7 +312,7 @@ class PreviewAndApply(unittest.TestCase):
 
     def test_apply_writes_both_and_is_then_idempotent(self):
         pv = self.pv()
-        with patch("fx_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")):
+        with patch("ratefold_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")):
             result = core.apply(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS,
                                 pv.rate, pv.rate_date, fee_category="feeCat", rows=pv.todo)
         self.assertEqual(result["converted"], 2)
@@ -324,7 +324,7 @@ class PreviewAndApply(unittest.TestCase):
         self.assertEqual([s["amount"] for s in written["t5"]["subtransactions"]],
                          [-368305, 24095])
         # second pass: nothing left, because the marker memo is now there
-        with patch("fx_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")):
+        with patch("ratefold_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")):
             again = core.preview(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS)
         self.assertEqual(again.todo, [])
 
@@ -334,7 +334,7 @@ class PreviewAndApply(unittest.TestCase):
         rows.append(core.Row(transaction={"id": "boom", "amount": -1000, "memo": "",
                                           "date": "2026-12-04"},
                              action="convert", reason="", converted=-6884))
-        with patch("fx_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")):
+        with patch("ratefold_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")):
             result = core.apply(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS,
                                 pv.rate, pv.rate_date, rows=rows)
         self.assertEqual(result["converted"], 2)

@@ -1,19 +1,19 @@
 services:
-  fx-for-ynab:
+  ratefold-for-ynab:
     build: .
-    image: fx-for-ynab:latest
-    container_name: fx-for-ynab
+    image: ratefold-for-ynab:latest
+    container_name: ratefold-for-ynab
     restart: unless-stopped
     ports:
       # bind to localhost and put your own reverse proxy in front if this box is
       # reachable from the internet. Do not publish it raw.
       - "127.0.0.1:8098:8080"
     volumes:
-      - fx-for-ynab-data:/data
+      - ratefold-for-ynab-data:/data
     # No environment variables: the schedule, the fee category, the budget
     # currency, the token and the password are all set in the web UI, which
     # stores them in /data. The session cookie's Secure flag follows the
     # request's X-Forwarded-Proto, so a TLS proxy needs no configuration here.
 
 volumes:
-  fx-for-ynab-data:
+  ratefold-for-ynab-data:

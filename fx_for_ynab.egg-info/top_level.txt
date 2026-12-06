@@ -1,1 +1,1 @@
-fx_for_ynab
+ratefold_for_ynab

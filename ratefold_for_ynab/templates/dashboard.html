@@ -62,7 +62,7 @@
           </form>
           <form method="post" action="{{ url_for('delete_account', account_id=c.id) }}"
                 class="inline push"
-                onsubmit="return confirm('Remove this account from FX for YNAB? Nothing in YNAB is touched.')">
+                onsubmit="return confirm('Remove this account from Ratefold for YNAB? Nothing in YNAB is touched.')">
             <input type="hidden" name="csrf" value="{{ csrf() }}">
             <button class="link small danger" type="submit">Remove</button>
           </form>

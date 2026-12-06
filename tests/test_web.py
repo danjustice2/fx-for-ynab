@@ -7,9 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fx_for_ynab import api
-from fx_for_ynab.store import Store
-from fx_for_ynab.web import create_app
+from ratefold_for_ynab import api
+from ratefold_for_ynab.store import Store
+from ratefold_for_ynab.web import create_app
 
 RATE = 6.8842          # 1 USD (or GBP, here) = 6.8842 of the budget currency
 
@@ -19,7 +19,7 @@ _offline = None
 def setUpModule():
     """Keep the rate history feed out of the test run; tests re-patch for data."""
     global _offline
-    _offline = patch("fx_for_ynab.api.rate_series", return_value=({}, ""))
+    _offline = patch("ratefold_for_ynab.api.rate_series", return_value=({}, ""))
     _offline.start()
 
 
@@ -123,11 +123,11 @@ class WebFlow(unittest.TestCase):
         self.p_pairs = [
             patch.object(api.Ynab, "call",
                          lambda s, m, p, payload=None: self.fake.call(m, p, payload)),
-            patch("fx_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")),
-            patch("fx_for_ynab.api.currencies",
+            patch("ratefold_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")),
+            patch("ratefold_for_ynab.api.currencies",
                   return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone",
                                 "GBP": "British Pound", "NGN": "Nigerian Naira"}),
-            patch("fx_for_ynab.api.ecb_currencies",
+            patch("ratefold_for_ynab.api.ecb_currencies",
                   return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone"}),
         ]
         for p in self.p_pairs:
@@ -250,7 +250,7 @@ class WebFlow(unittest.TestCase):
 
     def test_preview_shows_the_rate_for_each_transactions_own_date(self):
         series = {"2026-12-01": 6.90, "2026-12-02": 6.91, "2026-12-03": 6.92}
-        with patch("fx_for_ynab.api.rate_series", return_value=(series, "ECB")):
+        with patch("ratefold_for_ynab.api.rate_series", return_value=(series, "ECB")):
             body = self.full_flow()
         self.assertIn("each transaction's date", body)
         self.assertIn('<th class="num">Rate</th>', body)
@@ -383,7 +383,7 @@ class WebFlow(unittest.TestCase):
         self.assertEqual(restarted.vault.get(), "secret-token-value")
 
     def test_auto_conversion_pauses_and_says_so_when_locked(self):
-        from fx_for_ynab.web import scheduler_tick
+        from ratefold_for_ynab.web import scheduler_tick
         self.do_setup()
         self.connect()
         self.add_account()
@@ -422,7 +422,7 @@ class WebFlow(unittest.TestCase):
         self.assertEqual(self.app.store.unseal_token("hunter2hunter2"), "new-token")
 
     def test_auto_pass_covers_every_budget(self):
-        from fx_for_ynab.web import run_auto
+        from ratefold_for_ynab.web import run_auto
         self.do_setup()
         self.connect(PLAN)
         self.connect(PLAN2)
@@ -536,7 +536,7 @@ class WebFlow(unittest.TestCase):
 
     def test_timestamps_are_human_readable_on_cards(self):
         from datetime import datetime, timezone
-        from fx_for_ynab.web import time_ago
+        from ratefold_for_ynab.web import time_ago
         now = datetime(2026, 12, 6, 12, 0, 0, tzinfo=timezone.utc)
         self.assertEqual(time_ago("2026-12-06T11:59:40Z", now), "just now")
         self.assertEqual(time_ago("2026-12-06T11:55:00Z", now), "5 min ago")
@@ -615,7 +615,7 @@ class WebFlow(unittest.TestCase):
         self.connect()                      # the dashboard redirects to /budgets without one
         page = self.c.get("/help").get_data(as_text=True)
         self.assertEqual(self.c.get("/help").status_code, 200)
-        for phrase in ("How FX for YNAB works",
+        for phrase in ("How Ratefold for YNAB works",
                        "(FX rate: 6.8842)",          # the marker, shown concretely
                        "1 USD = 6.8842 DKK",          # the direction, spelled out
                        "groceries | -100.00 USD",     # existing notes are appended to

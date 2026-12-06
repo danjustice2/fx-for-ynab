@@ -1,14 +1,14 @@
-<p align="center"><img src="docs/logo.png" width="96" height="96" alt="FX for YNAB"></p>
+<p align="center"><img src="docs/logo.png" width="96" height="96" alt="Ratefold for YNAB"></p>
 
-<h1 align="center">FX for YNAB</h1>
+<h1 align="center">Ratefold for YNAB</h1>
 
 <p align="center"><strong>Keep a foreign-currency account inside a YNAB budget that only has one currency.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/danjustice2/fx-for-ynab/pkgs/container/fx-for-ynab"><img src="https://img.shields.io/badge/image-ghcr.io-2f6f4f" alt="container image"></a>
-  <a href="https://github.com/danjustice2/fx-for-ynab/releases"><img src="https://img.shields.io/github/v/release/danjustice2/fx-for-ynab?color=2f6f4f" alt="release"></a>
+  <a href="https://github.com/danjustice2/ratefold-for-ynab/pkgs/container/ratefold-for-ynab"><img src="https://img.shields.io/badge/image-ghcr.io-2f6f4f" alt="container image"></a>
+  <a href="https://github.com/danjustice2/ratefold-for-ynab/releases"><img src="https://img.shields.io/github/v/release/danjustice2/ratefold-for-ynab?color=2f6f4f" alt="release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2f6f4f" alt="MIT"></a>
-  <a href="docs/development.md#tests"><img src="https://img.shields.io/badge/tests-112%20offline-2f6f4f" alt="tests"></a>
+  <a href="docs/development.md#tests"><img src="https://img.shields.io/badge/tests-121%20offline-2f6f4f" alt="tests"></a>
   <a href="#how-this-was-built"><img src="https://img.shields.io/badge/vibe_coded-yes-b06a2f" alt="vibe coded"></a>
 </p>
 
@@ -19,8 +19,10 @@ DKK. This rewrites each transaction into the budget currency and leaves the orig
 rate in the memo — so you keep the real purchase, and a second run changes nothing.
 
 It exists because the tool people used for this, `ynab.rmillan.com`, is a 2019 Rails demo with
-no licence that asks you to hand a stranger's server a write-capable token for your budget. This
-is self-hosted, MIT, and the token is encrypted with your password.
+no licence that asks you to hand a stranger's server a write-capable token for your budget. There
+is also a maintained hosted one, [Currency Converter for YNAB](https://fxforyab.davidgrant.ca),
+which does the job well — this is for people who would rather the token stayed on their own
+machine. Self-hosted, MIT, and the token is encrypted with your password.
 
 **Coming from rmillan?** It recognises the same memo marker, including the older `CX rate` form,
 so a budget it was converting shows up as already converted and is left alone
@@ -29,14 +31,14 @@ so a budget it was converting shows up as already converted and is left alone
 ## Quick start
 
 ```sh
-docker run -d --name fx-for-ynab -p 127.0.0.1:8098:8080 \
-  -v fx-for-ynab-data:/data ghcr.io/danjustice2/fx-for-ynab:latest
+docker run -d --name ratefold-for-ynab -p 127.0.0.1:8098:8080 \
+  -v ratefold-for-ynab-data:/data ghcr.io/danjustice2/ratefold-for-ynab:latest
 ```
 
 Open <http://localhost:8098>, paste a YNAB personal access token, choose a password, connect a
 budget, add the account. Then preview — nothing is written until you press Convert.
 
-No Docker? `./scripts/run.sh` (needs Python 3.10+), and `fx-for-ynab autostart install` to keep it
+No Docker? `./scripts/run.sh` (needs Python 3.10+), and `ratefold-for-ynab autostart install` to keep it
 running at login. Full options in **[Install](docs/install.md)**.
 
 ## What it does

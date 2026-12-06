@@ -15,7 +15,8 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from . import secrets as sealing
 
 
-LEGACY_DIR = "ynab-fx"
+# 0.9 renamed ynab-fx -> fx-for-ynab and 0.11 renamed again; adopt either
+LEGACY_DIRS = ("fx-for-ynab", "ynab-fx")
 
 
 def _adopt_legacy(root: Path) -> None:
@@ -26,12 +27,15 @@ def _adopt_legacy(root: Path) -> None:
     """
     if os.environ.get("YNAB_FX_DATA") or root.exists():
         return
-    legacy = root.parent / LEGACY_DIR
-    if legacy.is_dir():
-        try:
-            legacy.rename(root)
-        except OSError:
-            pass
+    for name in LEGACY_DIRS:
+        legacy = root.parent / name
+        if legacy.is_dir():
+            try:
+                legacy.rename(root)
+            except OSError:
+                pass
+            else:
+                return
 
 
 def data_dir() -> Path:
@@ -39,7 +43,7 @@ def data_dir() -> Path:
     if env:
         return Path(env)
     xdg = os.environ.get("XDG_STATE_HOME")
-    return Path(xdg) / "fx-for-ynab" if xdg else Path.home() / ".local/state/fx-for-ynab"
+    return Path(xdg) / "ratefold-for-ynab" if xdg else Path.home() / ".local/state/ratefold-for-ynab"
 
 
 class Store:
