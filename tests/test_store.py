@@ -9,6 +9,34 @@ from unittest.mock import patch
 from fx_for_ynab.store import Store
 
 
+class LegacyStateDir(unittest.TestCase):
+    """0.9 renamed the default state dir; an upgrade must not look like data loss."""
+
+    def test_old_state_dir_is_adopted(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            legacy = root / "ynab-fx"
+            legacy.mkdir()
+            (legacy / "config.json").write_text('{"budgets": {}}')
+            with patch.dict(os.environ, {"XDG_STATE_HOME": tmp}, clear=False):
+                os.environ.pop("YNAB_FX_DATA", None)
+                Store()
+            self.assertTrue((root / "fx-for-ynab" / "config.json").is_file())
+            self.assertFalse(legacy.exists())
+
+    def test_existing_new_dir_wins(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "ynab-fx").mkdir()
+            (root / "ynab-fx" / "config.json").write_text('{"old": true}')
+            (root / "fx-for-ynab").mkdir()
+            (root / "fx-for-ynab" / "config.json").write_text('{"new": true}')
+            with patch.dict(os.environ, {"XDG_STATE_HOME": tmp}, clear=False):
+                os.environ.pop("YNAB_FX_DATA", None)
+                Store()
+            self.assertIn("new", (root / "fx-for-ynab" / "config.json").read_text())
+
+
 class TokenSources(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()

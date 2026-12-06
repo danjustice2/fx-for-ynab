@@ -15,6 +15,25 @@ from werkzeug.security import check_password_hash, generate_password_hash
 from . import secrets as sealing
 
 
+LEGACY_DIR = "ynab-fx"
+
+
+def _adopt_legacy(root: Path) -> None:
+    """0.9 renamed the default state dir; move the old one rather than look empty.
+
+    Only when nobody pointed us somewhere explicit, and only if the new location
+    does not exist yet — an existing new dir always wins.
+    """
+    if os.environ.get("YNAB_FX_DATA") or root.exists():
+        return
+    legacy = root.parent / LEGACY_DIR
+    if legacy.is_dir():
+        try:
+            legacy.rename(root)
+        except OSError:
+            pass
+
+
 def data_dir() -> Path:
     env = os.environ.get("YNAB_FX_DATA")
     if env:
@@ -26,6 +45,8 @@ def data_dir() -> Path:
 class Store:
     def __init__(self, root: Path | None = None):
         self.root = Path(root) if root else data_dir()
+        if root is None:
+            _adopt_legacy(self.root)
         self.config_path = self.root / "config.json"
         self.key_path = self.root / "secret.key"
         self.db_path = self.root / "runs.sqlite3"
