@@ -14,6 +14,10 @@
 
 ![The accounts dashboard: two budgets, three accounts, per-account Auto switches](docs/screenshots/dashboard.png)
 
+**[Try it in a browser](https://danjustice2.github.io/ratefold-for-ynab/demo/)** — the real pages with
+seeded data. No install, no YNAB connection, nothing saved; it is a static walkthrough, so the
+buttons don't do anything.
+
 YNAB gives a budget exactly one currency, so a USD account in a DKK budget has to be written in
 DKK. This rewrites each transaction into the budget currency and leaves the original amount and
 rate in the memo — so you keep the real purchase, and a second run changes nothing.

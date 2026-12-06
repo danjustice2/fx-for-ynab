@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preview Apple Card</title>
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<style>/* ratefold-for-ynab - one stylesheet, no CDN, no build step */
+:root {
+  --bg: #f7f7f5; --panel: #fff; --ink: #1d1d1b; --muted: #6b6b66;
+  --line: #e2e2dd; --accent: #2f6f4f; --accent-ink: #fff; --warn: #a8541f;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0; background: var(--bg); color: var(--ink);
+  font: 16px/1.5 -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+a { color: var(--accent); }
+code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background: #f0f0ec;
+  padding: .1em .35em; border-radius: 4px; }
+.top {
+  display: flex; align-items: baseline; gap: 1rem; flex-wrap: wrap;
+  padding: .9rem 1.25rem; background: var(--panel); border-bottom: 1px solid var(--line);
+}
+.brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--ink); }
+.brand span { color: var(--accent); }
+.plan { color: var(--muted); font-size: .9rem; }
+.top nav { margin-left: auto; display: flex; gap: 1rem; align-items: baseline; }
+.top nav a { text-decoration: none; font-size: .95rem; }
+main { max-width: 62rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
+.narrow { max-width: 30rem; margin: 0 auto; }
+h1 { font-size: 1.5rem; margin: 0 0 .35rem; }
+h2 { font-size: 1.05rem; margin: 0 0 .5rem; }
+.section { margin-top: 2rem; }
+.muted { color: var(--muted); }
+.small { font-size: .88rem; }
+.hint { color: var(--muted); font-size: .85rem; margin: .25rem 0 .75rem; }
+.hint.warn-text { color: var(--warn); }
+.head { display: flex; gap: 1rem; align-items: flex-start; justify-content: space-between;
+  flex-wrap: wrap; margin-bottom: 1.25rem; }
+.card {
+  background: var(--panel); border: 1px solid var(--line); border-radius: 10px;
+  padding: 1.1rem 1.15rem; margin-bottom: 1rem;
+}
+form.card { display: flex; flex-direction: column; }
+label { display: block; margin: .55rem 0; font-size: .92rem; font-weight: 500; }
+label.checkbox { display: flex; gap: .5rem; align-items: center; font-weight: 400; }
+label.choice { display: flex; gap: .6rem; align-items: center; font-weight: 400;
+  padding: .5rem .25rem; border-bottom: 1px solid var(--line); }
+input[type=password], input[type=text], input[type=date], select {
+  display: block; width: 100%; margin-top: .3rem; padding: .5rem .6rem;
+  border: 1px solid #cfcfc8; border-radius: 6px; background: #fff; font-size: .95rem;
+}
+label.checkbox input { width: auto; margin: 0; }
+button, .button {
+  display: inline-block; padding: .5rem .85rem; border-radius: 6px; border: 1px solid var(--line);
+  background: var(--panel); color: var(--ink); font-size: .92rem; cursor: pointer;
+  text-decoration: none; font-family: inherit;
+}
+button.primary, .button.primary { background: var(--accent); border-color: var(--accent);
+  color: var(--accent-ink); }
+button.primary { margin-top: .9rem; align-self: flex-start; }
+button.link { background: none; border: 0; padding: 0; color: var(--accent); }
+form.inline { display: inline; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(20rem, 1fr)); gap: 1.25rem;
+  align-items: start; }
+.budget-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .75rem; }
+.budget-head h2 { margin: 0; }
+.budget + .budget { border-top: 2px solid var(--line); margin-top: 2rem; padding-top: 1.5rem; }
+.actions { display: flex; gap: .5rem; align-items: center; }
+.account h3 { font-size: 1.02rem; margin: 0 0 .2rem; }
+.account { display: flex; flex-direction: column; margin: 0; }
+.account header h2 { margin: 0; }
+.card-actions { display: flex; flex-wrap: wrap; gap: .6rem .75rem; align-items: center;
+  padding-top: .95rem; margin-top: 1rem; border-top: 1px solid var(--line); }
+.card-actions > * { flex: 0 0 auto; }
+.card-actions .button, .card-actions button { white-space: nowrap; }
+.card-actions .push { margin-left: auto; }
+.danger { color: var(--warn); }
+/* iOS-style switch: position and colour carry the state, so "on" is never a guess */
+.switch { display: inline-flex; align-items: center; gap: .5rem; background: none;
+  border: 0; padding: .15rem 0; font: inherit; font-size: .85rem; color: var(--muted);
+  cursor: pointer; }
+.switch-track { position: relative; display: inline-block; width: 2.25rem; height: 1.3rem;
+  border-radius: 999px; background: #d5d5ce; transition: background .15s ease; flex: 0 0 auto; }
+.switch-thumb { position: absolute; top: .15rem; left: .15rem; width: 1rem; height: 1rem;
+  border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(0,0,0,.25);
+  transition: transform .15s ease; }
+.switch[aria-checked="true"] .switch-track { background: var(--accent); }
+.switch[aria-checked="true"] .switch-thumb { transform: translateX(.95rem); }
+.switch:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+pre.code { background: #f2f2ee; border: 1px solid var(--line); border-radius: 8px;
+  padding: .75rem .9rem; overflow-x: auto; font-size: .85rem; line-height: 1.5; }
+ol.steps { margin: 0; padding-left: 1.2rem; }
+ol.steps li { margin-bottom: .6rem; }
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px;
+  overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
+.account { padding: 1.25rem 1.3rem; }
+.account header h3 { margin: 0 0 .3rem; }
+.account .muted { margin: .2rem 0; }
+.account .muted { margin: .15rem 0 0; }
+.card.empty { text-align: center; padding: 2.2rem 1.5rem; }
+.notice { display: flex; align-items: flex-start; gap: 1rem; justify-content: space-between;
+  padding: .8rem 1rem; border-radius: 8px; margin-bottom: .75rem; font-size: .92rem;
+  border: 1px solid var(--line); background: var(--panel); }
+.notice.error { border-color: #d9a58c; background: #fbeee7; }
+.notice.warn { border-color: #e3cf9a; background: #fbf6e6; }
+.notice strong { display: block; font-size: .74rem; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--muted); margin-bottom: .1rem; }
+.notice-detail { color: var(--muted); font-size: .82rem; margin-top: .25rem;
+  overflow-wrap: anywhere; }
+.notice form { flex: 0 0 auto; }
+.badge { display: inline-block; min-width: 1.15rem; padding: 0 .3rem; border-radius: 999px;
+  background: var(--warn); color: #fff; font-size: .72rem; text-align: center; }
+.danger-tag { background: #fbeee7; color: var(--warn); }
+.flash { padding: .7rem .9rem; border-radius: 8px; margin-bottom: 1rem; font-size: .92rem;
+  border: 1px solid var(--line); background: var(--panel); }
+.flash.ok { border-color: #b7d6c3; background: #eef7f1; }
+.flash.error { border-color: #e5c3ae; background: #fbf0e9; }
+table { width: 100%; border-collapse: collapse; background: var(--panel);
+  border: 1px solid var(--line); border-radius: 10px; overflow: hidden; font-size: .92rem; }
+th, td { text-align: left; padding: .5rem .6rem; border-bottom: 1px solid var(--line); }
+th { font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; color: var(--muted);
+  font-weight: 600; }
+tbody tr:last-child td { border-bottom: 0; }
+tfoot td { font-weight: 600; border-top: 2px solid var(--line); }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.strong { font-weight: 600; }
+td.memo { color: var(--muted); max-width: 18rem; overflow-wrap: anywhere; }
+.tag { display: inline-block; font-size: .72rem; text-transform: uppercase; letter-spacing: .04em;
+  background: #efece5; border-radius: 4px; padding: .1rem .35rem; color: var(--muted); }
+.tag.warn { background: #fbf0e9; color: var(--warn); }
+.confirm { margin-top: 1rem; }
+.runlist { list-style: none; padding: 0; font-size: .92rem; }
+.runlist li { padding: .4rem 0; border-bottom: 1px solid var(--line); }
+footer { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem;
+  color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); }
+@media (max-width: 34rem) {
+  .top nav { margin-left: 0; }
+  td.memo { display: none; }
+}
+</style>
+<style>
+.demo-bar{background:#2f6f4f;color:#fff;padding:.65rem 1rem;text-align:center;
+  font-family:system-ui,-apple-system,Segoe UI,sans-serif;font-size:.9rem;line-height:1.4}
+.demo-bar a{color:#fff;text-decoration:underline;text-underline-offset:2px}
+.demo-bar strong{font-weight:700}
+.demo-inert{display:contents}
+</style>
+</head>
+<body><div class="demo-bar"><strong>Static demo</strong> &middot; seeded data, no YNAB connection, nothing is saved. <a href="https://github.com/danjustice2/ratefold-for-ynab">Source and install</a></div>
+<header class="top">
+  <a class="brand" href="index.html">Ratefold <span>for YNAB</span></a>
+  <span class="plan">2 budgets</span>
+  <nav>
+    
+      <a href="index.html">Accounts</a>
+      <a href="budgets.html">Budgets</a>
+      <a href="runs.html">Runs</a>
+      <a href="settings.html">Settings</a>
+      <a href="help.html">Help</a>
+      <a href="notices.html">Notices</a>
+      <div class="demo-inert">
+        <input type="hidden" name="csrf" value="xxxxxxxxxxxxxxxxxxxxxxxx">
+        <button type="submit" class="link">Sign out</button>
+      </div>
+    
+  </nav>
+</header>
+<main>
+  
+  
+
+  
+    
+  
+  
+<div class="head">
+  <div>
+    <h1>Apple Card</h1>
+    <p class="muted">Household &middot;
+      
+      USD &rarr; DKK using the ECB rate for each transaction's date.
+      
+      3 of 6 transactions would change.</p>
+  </div>
+  <a class="button" href="index.html">Back</a>
+</div>
+
+
+<div class="demo-inert">
+  <input type="hidden" name="csrf" value="xxxxxxxxxxxxxxxxxxxxxxxx">
+  <input type="hidden" name="rate" value="6.9189">
+  <input type="hidden" name="rate_date" value="2026-12-04">
+  <table>
+    <thead><tr><th>Date</th><th>Payee</th><th>Memo</th>
+      <th class="num">USD</th><th class="num">Rate</th><th class="num">DKK</th></tr></thead>
+    <tbody>
+    
+      <tr>
+        <td>2026-12-01</td>
+        <td>Amazon</td>
+        <td class="memo"></td>
+        <td class="num">-42.30</td>
+        <td class="num muted">6.9237</td>
+        <td class="num strong">-292.87</td>
+      </tr>
+    
+      <tr>
+        <td>2026-12-02</td>
+        <td>Spotify</td>
+        <td class="memo"></td>
+        <td class="num">-10.99</td>
+        <td class="num muted">6.9154</td>
+        <td class="num strong">-76.00</td>
+      </tr>
+    
+      <tr>
+        <td>2026-12-03</td>
+        <td>Whole Foods</td>
+        <td class="memo">groceries</td>
+        <td class="num">-87.12</td>
+        <td class="num muted">6.9086</td>
+        <td class="num strong">-601.88</td>
+      </tr>
+    
+    </tbody>
+    <tfoot><tr><td colspan="5">Net change</td>
+      <td class="num strong">-970.75 DKK</td></tr></tfoot>
+  </table>
+
+  <div class="card confirm">
+    <p>This writes 3 transactions to
+      YNAB. Each one keeps its original amount and the rate used in the memo, e.g.
+      <code>-100.00 USD (FX rate: 6.9237)</code>, which is also why a second run
+      changes nothing.</p>
+    <button class="primary" type="submit">Convert 3 transactions</button>
+  </div>
+</div>
+
+
+
+<h2 class="section">Left alone</h2>
+<ul class="runlist">
+  <li>1 &middot; already converted</li><li>1 &middot; marked skip in the memo</li><li>1 &middot; transfer to a DKK account</li>
+</ul>
+<p class="hint">To exclude a transaction, put <code>skip</code> or <code>(skipped)</code> in its
+  YNAB memo. Transfers between accounts in different currencies are never converted, because the
+  two legs are not the same number.</p>
+
+
+
+</main>
+<footer>
+  Self-hosted. Your token and settings live in <code>/tmp/tmpt04fkxdi</code>.
+  The only outbound calls are to YNAB and the rate feeds.
+</footer>
+</body>
+</html>
