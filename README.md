@@ -17,6 +17,9 @@ like — a second run is a no-op.
 
 Runs as a small web app in a container, and as a CLI. Both use the same engine.
 
+Public home: <https://github.com/danjustice2/fxynab>. Development happens on a
+private Gitea and is mirrored there; issues and pull requests belong on GitHub.
+
 ## Why this exists
 
 YNAB still only supports one currency per budget. The service people used for
@@ -33,9 +36,18 @@ Not affiliated with or endorsed by YNAB.
 
 ## Quick start
 
+The fastest path is the published image:
+
 ```sh
-git clone https://git.clippy.dk/dan/ynab-fx
-cd ynab-fx
+docker run -d --name ynab-fx -p 127.0.0.1:8098:8080 \
+  -v ynab-fx-data:/data ghcr.io/danjustice2/fxynab:latest
+```
+
+Or from source:
+
+```sh
+git clone https://github.com/danjustice2/fxynab
+cd fxynab
 docker compose up -d --build
 ```
 
@@ -212,6 +224,13 @@ service restarts on failure. Add `--dry-run` to see the file first.
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 YNAB_FX_DATA=./data .venv/bin/gunicorn --bind 127.0.0.1:8098 --workers 1 --threads 8 wsgi:app
 ```
+
+## Image
+
+`ghcr.io/danjustice2/fxynab` is built by the workflow in
+`.github/workflows/image.yml` on every push to `main` and on every `v*` tag:
+`latest` follows `main`, and tags get `0.7.0` / `0.7` / `0.7.0` style versions.
+To use a version rather than the tip, pin it: `ghcr.io/danjustice2/fxynab:0.7.0`.
 
 ## Tests
 
