@@ -329,11 +329,75 @@ class WebFlow(unittest.TestCase):
         self.assertEqual(r.status_code, 302)
         self.assertEqual(self.cfg()["budgets"][PLAN]["base"], "DKK")   # junk refused
 
-    def test_token_is_encrypted_at_rest(self):
+    def test_token_is_encrypted_with_the_password_at_rest(self):
         self.do_setup(token="secret-token-value")
         raw = (Path(self.tmp.name) / "config.json").read_text()
         self.assertNotIn("secret-token-value", raw)
-        self.assertEqual(self.app.store.token(), "secret-token-value")
+        self.assertIn("token_sealed", raw)
+        self.assertEqual(self.app.store.unseal_token("hunter2hunter2"), "secret-token-value")
+        with self.assertRaises(Exception):
+            self.app.store.unseal_token("wrong-password")
+
+    def test_a_restart_locks_the_token_until_sign_in(self):
+        self.do_setup(token="secret-token-value")
+        self.connect()
+        # a new process over the same data directory: cookie survives, key does not
+        restarted = create_app(Store(Path(self.tmp.name)), scheduler=False)
+        c2 = restarted.test_client()
+        with c2.session_transaction() as s:
+            s["ok"] = True
+            s["csrf"] = "y" * 20
+        r = c2.get("/")
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/login", r.headers["Location"])
+        self.assertTrue(restarted.vault.locked)
+        # signing in decrypts it again
+        html = c2.get("/login").get_data(as_text=True)
+        self.assertIn("Locked after a restart", html)
+        tok = re.search(r'name="csrf" value="([^"]+)"', html).group(1)
+        r = c2.post("/login", data={"csrf": tok, "password": "hunter2hunter2"})
+        self.assertEqual(r.status_code, 302)
+        self.assertFalse(restarted.vault.locked)
+        self.assertEqual(restarted.vault.get(), "secret-token-value")
+
+    def test_auto_conversion_pauses_and_says_so_when_locked(self):
+        from ynabfx.web import scheduler_tick
+        self.do_setup()
+        self.connect()
+        self.add_account()
+        cfg = self.cfg()
+        cfg["budgets"][PLAN]["accounts"]["acc_usd"]["auto"] = True
+        cfg["auto_interval_min"] = 60
+        self.app.store.save_config(cfg)
+        self.app.vault.lock()
+        self.assertEqual(scheduler_tick(self.app), [])
+        messages = [n["message"] for n in self.app.store.notices()]
+        self.assertTrue(any("locked" in m for m in messages), messages)
+        self.assertEqual(self.fake.puts, [])
+
+    def test_changing_the_password_reseals_the_token(self):
+        self.do_setup(token="secret-token-value")
+        r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                           "action": "password",
+                                           "password": "newpassword1",
+                                           "password2": "newpassword1"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.app.store.unseal_token("newpassword1"), "secret-token-value")
+        with self.assertRaises(Exception):
+            self.app.store.unseal_token("hunter2hunter2")
+
+    def test_replacing_the_token_needs_the_password_to_reseal(self):
+        self.do_setup(token="old-token")
+        r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                           "action": "token", "token": "new-token"})
+        self.assertEqual(r.status_code, 302)
+        # refused: no password, so nothing changed
+        self.assertEqual(self.app.store.unseal_token("hunter2hunter2"), "old-token")
+        r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                           "action": "token", "token": "new-token",
+                                           "password": "hunter2hunter2"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.app.store.unseal_token("hunter2hunter2"), "new-token")
 
     def test_auto_pass_covers_every_budget(self):
         from ynabfx.web import run_auto

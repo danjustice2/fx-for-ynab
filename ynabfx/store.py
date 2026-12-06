@@ -12,6 +12,8 @@ from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 from werkzeug.security import check_password_hash, generate_password_hash
 
+from . import secrets as sealing
+
 
 def data_dir() -> Path:
     env = os.environ.get("YNAB_FX_DATA")
@@ -89,9 +91,33 @@ class Store:
         return key
 
     def put_token(self, token: str) -> None:
+        """Legacy: encrypt with the key file that sits beside the config.
+
+        Kept for the CLI and for installs that predate password sealing. It
+        protects a leaked config.json, not a leaked data directory.
+        """
         cfg = self.config()
         cfg["token"] = Fernet(self._key()).encrypt(token.encode()).decode()
         self.save_config(cfg)
+
+    # ---------------------------------------------------------------- sealed token
+
+    @property
+    def is_sealed(self) -> bool:
+        return bool(self.config().get("token_sealed"))
+
+    def seal_token(self, token: str, password: str) -> None:
+        """Encrypt the token with the password; the key is never written down."""
+        cfg = self.config()
+        cfg["token_sealed"] = sealing.seal(token, password)
+        cfg.pop("token", None)
+        self.save_config(cfg)
+
+    def unseal_token(self, password: str) -> str:
+        sealed = self.config().get("token_sealed")
+        if not sealed:
+            raise sealing.BadPassword("no sealed token to unlock")
+        return sealing.unseal(sealed, password)
 
     def token(self) -> str:
         """$YNAB_TOKEN, then the encrypted config value, then the token files.
@@ -103,6 +129,10 @@ class Store:
         env = (os.environ.get("YNAB_TOKEN") or "").strip()
         if env:
             return env.removeprefix("Bearer ").strip()
+        if self.is_sealed:
+            # deliberately no file fallback: a sealed token that also sits in a
+            # plaintext file is not sealed at all
+            return ""
         blob = (self.config().get("token") or "").strip()
         if blob:
             try:

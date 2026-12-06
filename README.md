@@ -175,7 +175,38 @@ nothing, because the last pass is in the run log.
 The container runs a single gunicorn worker on purpose: more than one process
 would mean more than one scheduler.
 
-## Running it from source
+## Without Docker
+
+For a laptop or desktop, one command — no Docker, no build step:
+
+```sh
+./scripts/run.sh          # macOS/Linux; creates .venv and opens the browser
+scripts\run.cmd           # Windows
+```
+
+It needs Python 3.10+ and nothing else. Under the hood that is:
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -e .
+.venv/bin/ynab-fx serve --open          # --host 0.0.0.0 to reach it from other devices
+```
+
+`serve` uses waitress (a production WSGI server, cross-platform) and prints the URL.
+Your data lives in `~/.local/state/ynab-fx` by default; `--data <dir>` or
+`YNAB_FX_DATA` moves it.
+
+### Start on login
+
+```sh
+ynab-fx autostart install     # systemd --user unit / LaunchAgent / Startup folder
+ynab-fx autostart status
+ynab-fx autostart remove
+```
+
+It writes the right file for your platform and, on Linux and macOS, enables it. The
+service restarts on failure. Add `--dry-run` to see the file first.
+
+## Running it from source (server, gunicorn)
 
 ```sh
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -201,10 +232,25 @@ convert. If you touch the rate plumbing, keep that test honest.
 
 ## Data and backups
 
-The volume (`/data`) holds `config.json` (mode 600), `secret.key` and
-`runs.sqlite3`. The YNAB token is encrypted with that key, which lives beside it —
-so the volume as a whole is the secret. Back it up whole, and treat a copy of it
-like the token itself.
+The volume (`/data`) holds `config.json` (mode 600), `runs.sqlite3`, and — until
+you have signed in once on this version — the legacy `secret.key`.
+
+The YNAB token is **encrypted with your password**, using a scrypt-derived key
+that is never written to disk. Only a running, signed-in process holds the
+decrypted token in memory. That means:
+
+- a copy of the data directory is useless without the password
+- **after a restart the app is locked until you sign in** — and automatic
+  conversion cannot run in that window, because the token is not in memory
+- there is no password reset that recovers the token: nobody, including you, can
+  decrypt it without the password. Worst case you issue a new YNAB token and enter
+  it again
+
+If you need unattended automatic conversion after a reboot, set `YNAB_TOKEN` in
+the container's environment instead: it is read at startup and never stored, but
+it is also readable by anything that can inspect the container. That is the
+trade-off, and it is yours to make. Installs upgraded from an earlier version are
+sealed automatically the next time you sign in.
 
 ## Limits
 

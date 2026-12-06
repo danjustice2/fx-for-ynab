@@ -12,7 +12,44 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
 
 from . import __version__, api, core
+from . import secrets as sealing
 from .store import Store
+
+
+class TokenLocked(Exception):
+    """The saved token is sealed and this process has not been unlocked yet."""
+
+
+class TokenVault:
+    """The only place a decrypted token lives: in memory, while signed in."""
+
+    def __init__(self, store: Store):
+        self.store = store
+        self._token: str | None = None
+        self._lock = threading.Lock()
+
+    @property
+    def locked(self) -> bool:
+        return self.store.is_sealed and not self._token
+
+    def unlock(self, password: str) -> bool:
+        token = self.store.unseal_token(password)      # raises BadPassword
+        with self._lock:
+            self._token = token
+        return True
+
+    def set(self, token: str) -> None:
+        with self._lock:
+            self._token = token or None
+
+    def get(self) -> str:
+        if self._token:
+            return self._token
+        return self.store.token()                      # env var / pre-sealing installs
+
+    def lock(self) -> None:
+        with self._lock:
+            self._token = None
 
 
 def note_error(app, exc: BaseException, source: str = "app") -> int:
@@ -69,6 +106,8 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
         MAX_CONTENT_LENGTH=1 * 1024 * 1024,
     )
     app.store = st  # type: ignore[attr-defined]
+    vault = TokenVault(st)
+    app.vault = vault  # type: ignore[attr-defined]
     api.set_warn_hook(lambda message, detail="": st.note("warn", "rates", message, detail))
     app.add_template_filter(lambda s: json.loads(s or "[]"), "fromjson")
     app.add_template_filter(time_ago, "ago")
@@ -76,8 +115,10 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     # ---------------------------------------------------------------- helpers
 
     def ynab() -> api.Ynab:
-        tok = st.token()
+        tok = vault.get()
         if not tok:
+            if vault.locked:
+                raise TokenLocked("the YNAB token is locked")
             abort(401)
         return api.Ynab(tok)
 
@@ -125,6 +166,9 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
             return None
         if not st.has_password:
             return redirect(url_for("setup"))
+        if vault.locked:
+            # a session cookie can outlive the process; the token cannot
+            session.pop("ok", None)
         if not session.get("ok"):
             return redirect(url_for("login", next=request.path))
         if request.method == "POST":
@@ -140,7 +184,8 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
         return {"csrf": ensure_csrf, "data_dir": str(st.root),
                 "budget_names": names, "budget_count": len(names),
                 "version": __version__, "open_notices": open_notices,
-                "notice_count": len(st.notices(limit=1000))}
+                "notice_count": len(st.notices(limit=1000)),
+                "vault_locked": vault.locked, "token_sealed": st.is_sealed}
 
     def login_required(fn):
         @wraps(fn)
@@ -155,6 +200,7 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     @app.get("/healthz")
     def healthz():
         return {"ok": True, "budgets": len(budgets()),
+                "locked": vault.locked,
                 "configured": bool(budgets() and st.has_password)}
 
     @app.route("/setup", methods=["GET", "POST"])
@@ -179,8 +225,9 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                     flash(f"That token did not work: {e}", "error")
                     plans = None
                 if plans is not None:
-                    st.put_token(token)
                     st.set_password(pw)
+                    st.seal_token(token, pw)
+                    vault.set(token)
                     st.update_config(plans_seen=[{"id": p["id"], "name": p.get("name", "")}
                                                  for p in plans])
                     session.clear()
@@ -194,21 +241,35 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
         if not st.has_password:
             return redirect(url_for("setup"))
         if request.method == "POST":
-            if st.check_password(request.form.get("password") or ""):
-                session.clear()
-                session["ok"] = True
-                session["csrf"] = secrets.token_urlsafe(24)
-                nxt = request.args.get("next") or ""
-                if not nxt.startswith("/") or nxt.startswith("//"):
-                    nxt = url_for("dashboard")
-                return redirect(nxt)
-            flash("Wrong password.", "error")
+            pw = request.form.get("password") or ""
+            if not st.check_password(pw):
+                flash("Wrong password.", "error")
+                return render_template("login.html")
+            if st.is_sealed:
+                try:
+                    vault.unlock(pw)
+                except sealing.BadPassword:
+                    flash("That password does not unlock the saved YNAB token.", "error")
+                    return render_template("login.html")
+            else:
+                legacy = st.token()
+                if legacy:                     # upgrade an install from before sealing
+                    st.seal_token(legacy, pw)
+                    vault.set(legacy)
+            session.clear()
+            session["ok"] = True
+            session["csrf"] = secrets.token_urlsafe(24)
+            nxt = request.args.get("next") or ""
+            if not nxt.startswith("/") or nxt.startswith("//"):
+                nxt = url_for("dashboard")
+            return redirect(nxt)
         return render_template("login.html")
 
     @app.post("/logout")
     @login_required
     def logout():
         session.clear()
+        vault.lock()
         return redirect(url_for("login"))
 
     # ---------------------------------------------------------------- budgets
@@ -531,12 +592,21 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                     flash(f"Saved {b.get('name') or plan_id[:8]}.", "ok")
             elif action == "token":
                 tok = (request.form.get("token") or "").strip()
+                pw = request.form.get("password") or ""
                 try:
                     api.Ynab(tok).plans()
                 except api.YnabError as e:
                     flash(f"That token did not work: {e}", "error")
                 else:
-                    st.put_token(tok)
+                    if st.is_sealed:
+                        if not st.check_password(pw):
+                            flash("Enter your current password so the new token can be "
+                                  "encrypted with it.", "error")
+                            return redirect(url_for("settings"))
+                        st.seal_token(tok, pw)
+                    else:
+                        st.put_token(tok)
+                    vault.set(tok)
                     flash("Token replaced.", "ok")
             elif action == "password":
                 new = request.form.get("password") or ""
@@ -545,11 +615,21 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                 elif new != (request.form.get("password2") or ""):
                     flash("The two passwords do not match.", "error")
                 else:
+                    current = vault.get()
+                    if st.is_sealed and not current:
+                        flash("Sign in again first: the saved token has to be re-encrypted "
+                              "with the new password, and only an unlocked session can do that.",
+                              "error")
+                        return redirect(url_for("settings"))
                     st.set_password(new)
+                    if current:                    # re-seal under the new password
+                        st.seal_token(current, new)
+                        vault.set(current)
                     session.clear()
                     session["ok"] = True
                     session["csrf"] = secrets.token_urlsafe(24)
-                    flash("Password changed.", "ok")
+                    flash("Password changed." + (" The token was re-encrypted."
+                                                 if current else ""), "ok")
                     return redirect(url_for("settings"))
             return redirect(url_for("settings"))
         interval = c.get("auto_interval_min") or 0
@@ -605,6 +685,11 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     def not_found(e):
         return render_template("error.html", code=404, message="Not found"), 404
 
+    @app.errorhandler(TokenLocked)
+    def token_locked(e):
+        flash("Sign in to unlock the YNAB token.", "error")
+        return redirect(url_for("login", next=request.path))
+
     @app.errorhandler(api.YnabError)
     def ynab_error(e):
         st.note("error", "ynab", str(e), f"HTTP {e.status}" if e.status else None)
@@ -635,7 +720,7 @@ def run_auto(app) -> list[dict]:
     """One pass over every account flagged auto, across all budgets."""
     st = app.store  # type: ignore[attr-defined]
     cfg = st.config()
-    token = st.token()
+    token = app.vault.get()  # type: ignore[attr-defined]
     if not token or not core.budgets(cfg):
         return []
     client = api.Ynab(token)
@@ -678,6 +763,11 @@ def scheduler_tick(app) -> list[dict]:
     every N hours of uptime".
     """
     st = app.store  # type: ignore[attr-defined]
+    vault = app.vault  # type: ignore[attr-defined]
+    if vault.locked:
+        st.note("warn", "auto",
+                "Automatic conversion is paused: the YNAB token is locked. Sign in to unlock it.")
+        return []
     if auto_due(st.config(), st.last_auto_at(), time.time()):
         return run_auto(app)
     return []

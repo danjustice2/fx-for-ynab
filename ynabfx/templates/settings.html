@@ -77,10 +77,20 @@
   <input type="hidden" name="csrf" value="{{ csrf() }}">
   <input type="hidden" name="action" value="token">
   <h2>YNAB token</h2>
-  <p class="muted">Currently ending in <code>&hellip;{{ token_hint }}</code>.</p>
+  <p class="muted">Currently ending in <code>&hellip;{{ token_hint }}</code>.
+    {% if token_sealed %}Encrypted with your password; only decrypted in memory while you are
+    signed in, so a restart locks it until you sign in again.
+    {% else %}Encrypted with a key file in the data directory — change your password to seal it
+    with the password instead.{% endif %}</p>
   <label>Replace with a new personal access token
     <input type="password" name="token" autocomplete="off">
   </label>
+  {% if token_sealed %}
+  <label>Your current password
+    <input type="password" name="password" autocomplete="current-password">
+  </label>
+  <p class="hint">Needed because the new token has to be encrypted with it.</p>
+  {% endif %}
   <button type="submit">Replace token</button>
 </form>
 
