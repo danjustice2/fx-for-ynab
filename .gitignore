@@ -1,0 +1,7 @@
+*.pyc
+__pycache__/
+.venv/
+config.json
+ynab.token
+last-apply.json
+*.log
