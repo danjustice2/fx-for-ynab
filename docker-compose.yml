@@ -10,11 +10,10 @@ services:
       - "127.0.0.1:8098:8080"
     volumes:
       - ynab-fx-data:/data
-    environment:
-      # optional: run auto-marked accounts on a schedule (minutes; 0 = off)
-      AUTO_SYNC_INTERVAL_MIN: "0"
-      # set to 1 when served over https so the session cookie is Secure
-      YNAB_FX_SECURE_COOKIE: "0"
+    # No environment variables: the schedule, the fee category, the budget
+    # currency, the token and the password are all set in the web UI, which
+    # stores them in /data. The session cookie's Secure flag follows the
+    # request's X-Forwarded-Proto, so a TLS proxy needs no configuration here.
 
 volumes:
   ynab-fx-data:

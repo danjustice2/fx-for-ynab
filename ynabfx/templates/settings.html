@@ -27,6 +27,22 @@
     </select>
   </label>
   <p class="hint">Used when a transaction memo says <code>fee: 3.50</code>.</p>
+  <label>Automatic conversion
+    <select name="auto_interval_min">
+      {% set choices = [(0, 'Off - I convert from the preview'), (15, 'Every 15 minutes'),
+                        (60, 'Hourly'), (360, 'Every 6 hours'), (720, 'Every 12 hours'),
+                        (1440, 'Daily')] %}
+      {% for value, label in choices %}
+      <option value="{{ value }}" {% if auto_interval|int == value %}selected{% endif %}>{{ label }}</option>
+      {% endfor %}
+      {% if auto_interval|int not in [0, 15, 60, 360, 720, 1440] %}
+      <option value="{{ auto_interval }}" selected>Every {{ auto_interval }} minutes</option>
+      {% endif %}
+    </select>
+  </label>
+  <p class="hint">{% if auto_accounts %}Accounts marked automatic: {{ auto_accounts|join(', ') }}.
+    {% else %}No account is marked automatic yet - turn it on per account from the Accounts page.
+    {% endif %}With this off, nothing converts without you pressing the button.</p>
   <button class="primary" type="submit">Save</button>
 </form>
 
@@ -50,10 +66,19 @@
   <button type="submit">Change password</button>
 </form>
 
+<form method="post" action="{{ url_for('choose_plan') }}" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <h2>Budget</h2>
+  <p class="muted">Currently <strong>{{ cfg.plan_name or cfg.plan_id }}</strong>. Switching
+    clears the account mappings, because YNAB account ids only mean something inside one
+    budget. Nothing in YNAB is touched.</p>
+  <button type="submit">Choose a different budget</button>
+</form>
+
 <div class="card">
   <h2>About this instance</h2>
-  <p class="muted small">Data directory: <code>{{ data_dir }}</code>.
-    Automatic conversion: {% if auto_interval %}every {{ auto_interval }} minutes{% else %}off
-    (set <code>AUTO_SYNC_INTERVAL_MIN</code> on the container to enable){% endif %}.</p>
+  <p class="muted small">ynab-fx {{ version }} &middot; data in <code>{{ data_dir }}</code>.
+    Everything on this page, and everything about conversion, is stored there - there is
+    no configuration file to edit and no environment variable to set.</p>
 </div>
 {% endblock %}

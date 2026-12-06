@@ -1,0 +1,38 @@
+{% extends "base.html" %}
+{% block title %}Edit {{ name }}{% endblock %}
+{% block body %}
+<div class="narrow">
+  <h1>{{ name }}</h1>
+  <p class="muted">YNAB account <code>{{ account_id[:8] }}</code></p>
+  <form method="post" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf() }}">
+    <label>Currency that account is really kept in
+      <select name="currency" required>
+        <optgroup label="ECB reference rates">
+        {% for code, label in currencies|dictsort %}
+          {% if code != base %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>
+            {{ code }} &middot; {{ label }}</option>{% endif %}
+        {% endfor %}
+        </optgroup>
+        <optgroup label="Other currencies (daily market rate)">
+        {% for code, label in other_currencies|dictsort %}
+          {% if code != base %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>
+            {{ code }} &middot; {{ label }}</option>{% endif %}
+        {% endfor %}
+        </optgroup>
+      </select>
+    </label>
+    <p class="hint">Changing this does not rewrite anything already converted: those
+      transactions carry <code>(FX rate: …)</code> in their memo and are skipped from then on.</p>
+    <label>Only look at transactions since (optional)
+      <input type="date" name="since" value="{{ meta.since or '' }}">
+    </label>
+    <label class="checkbox">
+      <input type="checkbox" name="auto" {% if meta.auto %}checked{% endif %}> Convert automatically
+    </label>
+    <p class="hint">Runs on the schedule set in Settings. With that off, this flag does nothing.</p>
+    <button class="primary" type="submit">Save account</button>
+  </form>
+  <p><a class="button" href="{{ url_for('preview', account_id=account_id) }}">Preview</a></p>
+</div>
+{% endblock %}

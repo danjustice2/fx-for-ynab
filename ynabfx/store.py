@@ -180,6 +180,21 @@ class Store:
             row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         return dict(row) if row else None
 
+    def last_auto_at(self) -> float | None:
+        """Epoch seconds of the last automatic pass, or None. Lets the scheduler
+        survive a container restart without converting again immediately."""
+        with self._db() as c:
+            row = c.execute("SELECT at FROM runs WHERE trigger = 'auto' "
+                            "ORDER BY id DESC LIMIT 1").fetchone()
+        if not row:
+            return None
+        try:
+            from datetime import datetime, timezone
+            return datetime.strptime(row["at"], "%Y-%m-%dT%H:%M:%SZ") \
+                .replace(tzinfo=timezone.utc).timestamp()
+        except ValueError:
+            return None
+
     def last_run(self, account_id: str) -> dict | None:
         with self._db() as c:
             row = c.execute("SELECT * FROM runs WHERE account_id = ? ORDER BY id DESC LIMIT 1",
