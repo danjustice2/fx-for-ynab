@@ -3,6 +3,7 @@ the web app use, so there is exactly one implementation of "what gets converted"
 """
 from __future__ import annotations
 
+import bisect
 import re
 from dataclasses import dataclass, field
 
@@ -131,7 +132,7 @@ def fx_fields(t: dict, rate: float, currency: str, fee: float | None,
     orig = int(t["amount"])
     new = int(round(orig * rate))
     memo = (t.get("memo") or "").strip()
-    mark = f"{orig / 1000:.2f} {currency} (FX rate: {rate:.4f})"
+    mark = f"{orig / 1000:.2f} {currency} (FX rate: {fmt_rate(rate)})"
     fields: dict = {"amount": new, "memo": f"{memo} | {mark}" if memo else mark}
 
     subs = t.get("subtransactions") or []
@@ -163,6 +164,32 @@ def converted_milli(amount: int, rate: float) -> int:
     return int(round(amount * rate))
 
 
+def fmt_rate(rate: float) -> str:
+    """Enough digits to be truthful at both ends of the range.
+
+    Four decimals is right for 1 USD = 6.8842 DKK, and wrong for 1 JPY = 0.0453
+    DKK or 1 NGN = 0.005 DKK, where it would throw away most of the rate.
+    """
+    if rate >= 1:
+        return f"{rate:.4f}"
+    return f"{rate:.10f}".rstrip("0")
+
+
+def _rate_on(series: dict[str, float], keys: list[str], on: str,
+             fallback: float, fallback_day: str) -> tuple[float, str]:
+    """The rate for one transaction date: exact, else the last published day
+    before it (weekends and holidays), else the current rate."""
+    if not series:
+        return fallback, fallback_day
+    if on in series:
+        return series[on], on
+    i = bisect.bisect_right(keys, on)
+    if i:
+        day = keys[i - 1]
+        return series[day], day
+    return fallback, fallback_day
+
+
 # ---------------------------------------------------------------- orchestrator
 
 @dataclass
@@ -172,6 +199,8 @@ class Row:
     reason: str
     converted: int | None = None
     fee: float | None = None
+    rate: float | None = None
+    rate_date: str | None = None
 
 
 @dataclass
@@ -182,6 +211,9 @@ class Preview:
     rate: float
     rate_date: str
     source: str = "ECB"
+    # True when rows carry the ECB rate for their own transaction date rather
+    # than one current rate for all of them
+    date_accurate: bool = False
     rows: list[Row] = field(default_factory=list)
 
     @property
@@ -219,9 +251,25 @@ def preview(ynab: api.Ynab, plan_id: str, account_id: str, currency: str,
     for t in ynab.transactions(plan_id, account_id, since):
         action, why = fx_classify(t, currency, accounts, base.upper())
         fee = fee_from_memo(t.get("memo")) if action == "convert" else None
-        pv.rows.append(Row(transaction=t, action=action, reason=why, fee=fee,
-                           converted=converted_milli(int(t.get("amount") or 0), rate)
-                           if action == "convert" else None))
+        pv.rows.append(Row(transaction=t, action=action, reason=why, fee=fee))
+
+    # A transaction converted at today's rate is wrong for anything old: 2025's
+    # rate is not 2026's. Ask the ECB for the span once, then give each row the
+    # rate of its own date. Currencies outside the ECB set have no history, so
+    # they keep the current rate and the preview says so.
+    dates = sorted({str(r.transaction.get("date") or "") for r in pv.rows
+                    if r.action == "convert" and r.transaction.get("date")})
+    series: dict[str, float] = {}
+    if dates and source == "ECB":
+        series, _ = api.rate_series(currency, pv.base, dates[0], dates[-1])
+    pv.date_accurate = bool(series)
+    keys = sorted(series)
+    for r in pv.rows:
+        if r.action != "convert":
+            continue
+        r.rate, r.rate_date = _rate_on(series, keys, str(r.transaction.get("date") or ""),
+                                       float(rate), day)
+        r.converted = converted_milli(int(r.transaction.get("amount") or 0), r.rate)
     return pv
 
 
@@ -238,7 +286,9 @@ def apply(ynab: api.Ynab, plan_id: str, account_id: str, currency: str, base: st
     converted, errors, fees = 0, [], 0
     for row in rows:
         t = row.transaction
-        fields = fx_fields(t, rate, currency.upper(), row.fee, fee_category)
+        # the row's own date rate when the preview resolved one, otherwise the
+        # reference rate that was shown and confirmed
+        fields = fx_fields(t, row.rate or rate, currency.upper(), row.fee, fee_category)
         if row.fee:
             fees += 1
         try:

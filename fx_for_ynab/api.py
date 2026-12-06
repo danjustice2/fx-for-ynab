@@ -250,6 +250,36 @@ def rate_for(currency: str, base: str) -> tuple[float, str, str]:
         return rate, day, source
 
 
+def rate_series(currency: str, base: str, start: str, end: str) -> tuple[dict[str, float], str]:
+    """ECB rates for every published business day in [start, end].
+
+    One request for the whole span, because a year of transactions is one call
+    rather than one per transaction. Historical rates never change, so there is
+    no TTL. A pair the ECB does not publish returns {} and the caller falls back
+    to a current rate rather than failing the conversion.
+    """
+    cur, bse = currency.upper(), base.upper()
+    if not start or not end or start > end:
+        return {}, ""
+    key = ("series", cur, bse, start, end)
+    hit = _rate_cache.get(key)
+    if hit:
+        return hit[2]["rates"], hit[2]["source"]
+    try:
+        data = _get_json(f"{FX_API}/{start}..{end}?base={cur}&symbols={bse}")
+    except (urllib.error.HTTPError, urllib.error.URLError, ValueError) as e:
+        log.warning("no %s/%s series for %s..%s: %s", cur, bse, start, end, e)
+        return {}, ""
+    out: dict[str, float] = {}
+    for day, table in (data.get("rates") or {}).items():
+        value = (table or {}).get(bse)
+        if value:
+            out[day] = float(value)
+    source = "ECB" if out else ""
+    _rate_cache[key] = (time.time(), "", {"rates": out, "source": source})
+    return out, source
+
+
 def _fetch_pair(cur: str, bse: str) -> tuple[float, str, str]:
     """ECB first, market feed for the pairs the ECB does not publish."""
     try:

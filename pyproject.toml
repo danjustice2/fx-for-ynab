@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "fx-for-ynab"
-version = "0.9.0"
+version = "0.10.0"
 description = "Convert foreign-currency YNAB accounts into a single-currency budget"
 readme = "README.md"
 license = {text = "MIT"}

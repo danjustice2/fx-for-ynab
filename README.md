@@ -45,6 +45,8 @@ running at login. Full options in **[Install](docs/install.md)**.
   recording the original in the memo: `-100.00 USD (FX rate: 6.8842)`
 - **Previews everything first** — every row, the converted amount, the net change, and what is
   being skipped and why
+- **Converts at the rate of each transaction's own date**, not today's rate applied to last
+  year's purchases (ECB history, one request for the whole span)
 - **Leaves the risky cases alone**: cross-currency transfers (their two legs are not the same
   number), reconciliation rows, anything already converted, anything marked `skip`
 - **Handles splits and fees**: `fee: 3.50` in a memo splits off a fee line into a category you pick

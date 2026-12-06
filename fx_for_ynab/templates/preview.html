@@ -5,9 +5,13 @@
   <div>
     <h1>{{ name }}</h1>
     <p class="muted">{{ ref.plan_name or ref.plan_id[:8] }} &middot;
+      {% if pv.date_accurate %}
+      {{ pv.currency }} &rarr; {{ pv.base }} using the ECB rate for each transaction's date.
+      {% else %}
       {{ pv.currency }} &rarr; {{ pv.base }} at 1 {{ pv.currency }} =
-      {{ '%.4f'|format(pv.rate) }} {{ pv.base }}
+      {{ pv.rate|rate }} {{ pv.base }}
       ({{ 'ECB reference rate' if pv.source == 'ECB' else 'daily market rate' }}, {{ pv.rate_date }}).
+      {% endif %}
       {{ pv.todo|length }} of {{ pv.rows|length }} transactions would change.</p>
   </div>
   <a class="button" href="{{ url_for('dashboard') }}">Back</a>
@@ -20,7 +24,7 @@
   <input type="hidden" name="rate_date" value="{{ pv.rate_date }}">
   <table>
     <thead><tr><th>Date</th><th>Payee</th><th>Memo</th>
-      <th class="num">{{ pv.currency }}</th><th class="num">{{ pv.base }}</th></tr></thead>
+      <th class="num">{{ pv.currency }}</th>{% if pv.date_accurate %}<th class="num">Rate</th>{% endif %}<th class="num">{{ pv.base }}</th></tr></thead>
     <tbody>
     {% for r in pv.todo %}
       <tr>
@@ -29,18 +33,19 @@
         <td class="memo">{{ r.transaction.memo or '' }}{% if r.fee %}
             <span class="tag">fee {{ r.fee }}</span>{% endif %}</td>
         <td class="num">{{ '%.2f'|format(r.transaction.amount / 1000) }}</td>
+        {% if pv.date_accurate %}<td class="num muted">{{ r.rate|rate }}</td>{% endif %}
         <td class="num strong">{{ '%.2f'|format(r.converted / 1000) }}</td>
       </tr>
     {% endfor %}
     </tbody>
-    <tfoot><tr><td colspan="4">Net change</td>
+    <tfoot><tr><td colspan="{{ 5 if pv.date_accurate else 4 }}">Net change</td>
       <td class="num strong">{{ '%.2f'|format(pv.total_converted / 1000) }} {{ pv.base }}</td></tr></tfoot>
   </table>
 
   <div class="card confirm">
     <p>This writes {{ pv.todo|length }} transaction{{ '' if pv.todo|length == 1 else 's' }} to
-      YNAB. Each one keeps its original amount and rate in the memo
-      <code>(FX rate: {{ '%.4f'|format(pv.rate) }})</code>, which is also why a second run
+      YNAB. Each one keeps its original amount and the rate used in the memo, e.g.
+      <code>-100.00 USD (FX rate: {{ pv.todo[0].rate|rate }})</code>, which is also why a second run
       changes nothing.</p>
     <button class="primary" type="submit">Convert {{ pv.todo|length }} transaction{{ '' if pv.todo|length == 1 else 's' }}</button>
   </div>
