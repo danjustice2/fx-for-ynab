@@ -1,0 +1,52 @@
+{% extends "base.html" %}
+{% block title %}Notices{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>Notices</h1>
+    <p class="muted">Errors and warnings from this app: failed conversions, rate feed
+      problems, and anything unhandled. They also appear on every page until dismissed.</p>
+  </div>
+  {% if open %}
+  <form method="post" action="{{ url_for('dismiss_all_notices') }}" class="inline">
+    <input type="hidden" name="csrf" value="{{ csrf() }}">
+    <button class="button" type="submit">Dismiss all</button>
+  </form>
+  {% endif %}
+</div>
+
+{% if open %}
+<table>
+  <thead><tr><th>When</th><th>Level</th><th>What</th><th>Detail</th><th></th></tr></thead>
+  <tbody>
+  {% for n in open %}
+    <tr>
+      <td title="{{ n.at }}">{{ n.last_at|ago }}</td>
+      <td><span class="tag {{ 'warn' if n.level != 'error' else 'danger-tag' }}">{{ n.level }}</span></td>
+      <td>{{ n.message }}{% if n.count > 1 %} <span class="muted small">×{{ n.count }}</span>{% endif %}
+        <div class="muted small">{{ n.source }}</div></td>
+      <td class="memo">{{ n.detail or '' }}</td>
+      <td>
+        <form method="post" action="{{ url_for('dismiss_notice', notice_id=n.id) }}" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <button class="link small" type="submit">Dismiss</button>
+        </form>
+      </td>
+    </tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% else %}
+<div class="card empty"><p>Nothing open. That is the state you want.</p></div>
+{% endif %}
+
+{% if dismissed %}
+<h2 class="section">Earlier</h2>
+<ul class="runlist">
+  {% for n in dismissed %}
+  <li><span class="tag">{{ n.level }}</span> {{ n.message }}
+    <span class="muted small">{{ n.last_at|ago }}</span></li>
+  {% endfor %}
+</ul>
+{% endif %}
+{% endblock %}

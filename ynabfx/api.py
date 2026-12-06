@@ -136,6 +136,24 @@ RATE_TTL = 12 * 3600
 _rate_lock = threading.Lock()
 log = logging.getLogger(__name__)
 
+# The web app installs a hook so a degraded feed becomes a visible notice
+# instead of a line in `docker logs` that nobody reads.
+_warn_hook = None
+
+
+def set_warn_hook(fn) -> None:
+    global _warn_hook
+    _warn_hook = fn
+
+
+def _warn(message: str, detail: str = "") -> None:
+    log.warning("%s", message)
+    if _warn_hook:
+        try:
+            _warn_hook(message, detail)
+        except Exception:                  # a broken hook must not break a rate
+            log.exception("warn hook failed")
+
 
 def _get_json(url: str) -> dict:
     req = urllib.request.Request(url, headers={"Accept": "application/json"})
@@ -223,7 +241,8 @@ def rate_for(currency: str, base: str) -> tuple[float, str, str]:
             if hit:
                 # a publisher outage should not break a conversion that worked
                 # an hour ago; the preview shows the older rate date
-                log.warning("using cached %s/%s from %s: %s", cur, bse, hit[1], e)
+                _warn(f"Rate feed unreachable - using the {cur}/{bse} rate from {hit[1]}",
+                      str(e))
                 return hit[2]["rate"], hit[1], hit[2]["source"]
             raise
         out = {"rate": rate, "source": source}

@@ -16,6 +16,8 @@
       <a href="{{ url_for('budgets_page') }}">Budgets</a>
       <a href="{{ url_for('runs') }}">Runs</a>
       <a href="{{ url_for('settings') }}">Settings</a>
+      <a href="{{ url_for('notices_page') }}">Notices{% if notice_count %}
+        <span class="badge">{{ notice_count }}</span>{% endif %}</a>
       <form method="post" action="{{ url_for('logout') }}" class="inline">
         <input type="hidden" name="csrf" value="{{ csrf() }}">
         <button type="submit" class="link">Sign out</button>
@@ -24,6 +26,26 @@
   </nav>
 </header>
 <main>
+  {% for n in open_notices %}
+  <div class="notice {{ n.level }}">
+    <div>
+      <strong>{{ 'Error' if n.level == 'error' else 'Warning' }}</strong>
+      <span>{{ n.message }}</span>
+      {% if n.count > 1 %}<span class="tag">{{ n.count }} times</span>{% endif %}
+      <span class="muted small">{{ n.last_at|ago }}</span>
+      {% if n.detail %}<div class="notice-detail">{{ n.detail }}</div>{% endif %}
+    </div>
+    <form method="post" action="{{ url_for('dismiss_notice', notice_id=n.id) }}" class="inline">
+      <input type="hidden" name="csrf" value="{{ csrf() }}">
+      <input type="hidden" name="next" value="{{ request.path }}">
+      <button class="link small" type="submit">Dismiss</button>
+    </form>
+  </div>
+  {% endfor %}
+  {% if notice_count > open_notices|length %}
+  <p class="hint"><a href="{{ url_for('notices_page') }}">See all {{ notice_count }} open notices</a></p>
+  {% endif %}
+
   {% with msgs = get_flashed_messages(with_categories=true) %}
     {% for cat, msg in msgs %}<div class="flash {{ cat }}">{{ msg }}</div>{% endfor %}
   {% endwith %}

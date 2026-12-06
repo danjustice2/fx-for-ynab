@@ -15,6 +15,13 @@ from . import __version__, api, core
 from .store import Store
 
 
+def note_error(app, exc: BaseException, source: str = "app") -> int:
+    """Record an exception that a user would otherwise only see in the logs."""
+    st = app.store                                     # type: ignore[attr-defined]
+    detail = f"{type(exc).__name__}: {exc}"
+    return st.note("error", source, str(exc) or type(exc).__name__, detail)
+
+
 def time_ago(stamp: str | None, now: datetime | None = None) -> str:
     """'5 min ago' instead of a raw ISO timestamp on a card."""
     if not stamp:
@@ -62,6 +69,7 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
         MAX_CONTENT_LENGTH=1 * 1024 * 1024,
     )
     app.store = st  # type: ignore[attr-defined]
+    api.set_warn_hook(lambda message, detail="": st.note("warn", "rates", message, detail))
     app.add_template_filter(lambda s: json.loads(s or "[]"), "fromjson")
     app.add_template_filter(time_ago, "ago")
 
@@ -128,9 +136,11 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     @app.context_processor
     def inject():
         names = {pid: b.get("name") or pid[:8] for pid, b in budgets().items()}
+        open_notices = st.notices(limit=4)
         return {"csrf": ensure_csrf, "data_dir": str(st.root),
                 "budget_names": names, "budget_count": len(names),
-                "version": __version__}
+                "version": __version__, "open_notices": open_notices,
+                "notice_count": len(st.notices(limit=1000))}
 
     def login_required(fn):
         @wraps(fn)
@@ -458,6 +468,10 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                             skipped=len(pv.rows) - len(pv.todo), fees=result["fees"],
                             errors=result["errors"], trigger="manual")
         if result["errors"]:
+            st.note("error", "convert",
+                    f"{len(result['errors'])} transaction(s) failed in {name}",
+                    "; ".join(f"{e.get('date')} {e.get('payee')}: {e['error']}"
+                              for e in result["errors"][:5]))
             flash(f"{len(result['errors'])} transaction(s) failed - see the run log.", "error")
         else:
             flash(f"Converted {result['converted']} transaction(s).", "ok")
@@ -546,6 +560,30 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                                auto_interval=interval, auto_accounts=auto_accounts,
                                currencies=cur_table, version=__version__)
 
+    # ---------------------------------------------------------------- notices
+
+    @app.get("/notices")
+    @login_required
+    def notices_page():
+        rows = st.notices(limit=200, open_only=False)
+        return render_template("notices.html",
+                               open=[n for n in rows if not n["dismissed_at"]],
+                               dismissed=[n for n in rows if n["dismissed_at"]][:50])
+
+    @app.post("/notices/<int:notice_id>/dismiss")
+    @login_required
+    def dismiss_notice(notice_id):
+        if not st.dismiss_notice(notice_id):
+            abort(404)
+        return redirect(request.form.get("next") or url_for("notices_page"))
+
+    @app.post("/notices/dismiss-all")
+    @login_required
+    def dismiss_all_notices():
+        n = st.dismiss_all_notices()
+        flash(f"Dismissed {n} notice{'s' if n != 1 else ''}.", "ok")
+        return redirect(url_for("notices_page"))
+
     # ---------------------------------------------------------------- errors
 
     @app.errorhandler(400)
@@ -562,7 +600,24 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
 
     @app.errorhandler(api.YnabError)
     def ynab_error(e):
-        return render_template("error.html", code=e.status or 502, message=str(e)), 502
+        st.note("error", "ynab", str(e), f"HTTP {e.status}" if e.status else None)
+        status = e.status if 400 <= (e.status or 0) < 600 else 502
+        return render_template("error.html", code=status, message=str(e),
+                               recorded=True), status
+
+    @app.errorhandler(Exception)
+    def unhandled(e):
+        # HTTPExceptions (404, 400 …) keep their own handlers; anything else is
+        # recorded so it shows up in the UI instead of only in `docker logs`
+        from werkzeug.exceptions import HTTPException
+        if isinstance(e, HTTPException):
+            return e
+        app.logger.exception("unhandled error")
+        note_id = note_error(app, e)
+        return render_template("error.html", code=500,
+                               message="Something went wrong. It has been recorded - "
+                                       "see Notices for the details.",
+                               notice_id=note_id, recorded=True), 500
 
     if scheduler:
         start_scheduler(app)
@@ -596,6 +651,12 @@ def run_auto(app) -> list[dict]:
                    rate_date=pv.rate_date, source=pv.source, plan_id=ref.plan_id,
                    converted=result["converted"], skipped=len(pv.rows) - len(pv.todo),
                    fees=result["fees"], errors=result["errors"], trigger="auto")
+        if result["errors"]:
+            st.note("error", "auto",
+                    f"{len(result['errors'])} transaction(s) failed in "
+                    f"{ref.meta.get('name') or ref.account_id[:8]}",
+                    "; ".join(f"{e.get('date')} {e.get('payee')}: {e['error']}"
+                              for e in result["errors"][:5]))
         done.append({"account_id": ref.account_id, "converted": result["converted"]})
     return done
 
@@ -632,8 +693,13 @@ def start_scheduler(app) -> None:
             try:
                 with app.app_context():
                     scheduler_tick(app)
-            except Exception:                     # never let the thread die
+            except Exception as e:                # never let the thread die
                 app.logger.exception("auto conversion pass failed")
+                try:
+                    with app.app_context():
+                        note_error(app, e, source="auto")
+                except Exception:
+                    pass
             time.sleep(30)
 
     threading.Thread(target=loop, daemon=True, name="ynab-fx-auto").start()
