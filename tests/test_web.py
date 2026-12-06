@@ -253,7 +253,7 @@ class WebFlow(unittest.TestCase):
         with patch("ratefold_for_ynab.api.rate_series", return_value=(series, "ECB")):
             body = self.full_flow()
         self.assertIn("each transaction's date", body)
-        self.assertIn('<th class="num">Rate</th>', body)
+        self.assertIn('<th class="num c-rate">Rate</th>', body)
         self.assertIn("6.90", body)
         self.assertIn("6.92", body)
 
