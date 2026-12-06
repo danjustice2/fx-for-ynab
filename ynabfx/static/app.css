@@ -90,6 +90,19 @@ form.inline { display: inline; }
 .account .muted { margin: .2rem 0; }
 .account .muted { margin: .15rem 0 0; }
 .card.empty { text-align: center; padding: 2.2rem 1.5rem; }
+.notice { display: flex; align-items: flex-start; gap: 1rem; justify-content: space-between;
+  padding: .8rem 1rem; border-radius: 8px; margin-bottom: .75rem; font-size: .92rem;
+  border: 1px solid var(--line); background: var(--panel); }
+.notice.error { border-color: #d9a58c; background: #fbeee7; }
+.notice.warn { border-color: #e3cf9a; background: #fbf6e6; }
+.notice strong { display: block; font-size: .74rem; text-transform: uppercase;
+  letter-spacing: .05em; color: var(--muted); margin-bottom: .1rem; }
+.notice-detail { color: var(--muted); font-size: .82rem; margin-top: .25rem;
+  overflow-wrap: anywhere; }
+.notice form { flex: 0 0 auto; }
+.badge { display: inline-block; min-width: 1.15rem; padding: 0 .3rem; border-radius: 999px;
+  background: var(--warn); color: #fff; font-size: .72rem; text-align: center; }
+.danger-tag { background: #fbeee7; color: var(--warn); }
 .flash { padding: .7rem .9rem; border-radius: 8px; margin-bottom: 1rem; font-size: .92rem;
   border: 1px solid var(--line); background: var(--panel); }
 .flash.ok { border-color: #b7d6c3; background: #eef7f1; }

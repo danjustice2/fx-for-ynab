@@ -166,6 +166,17 @@ class Store:
                 errors TEXT NOT NULL DEFAULT '[]',
                 trigger TEXT NOT NULL DEFAULT 'manual'
             )""")
+            c.execute("""CREATE TABLE IF NOT EXISTS notices (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                at TEXT NOT NULL,
+                last_at TEXT NOT NULL,
+                level TEXT NOT NULL,
+                source TEXT NOT NULL,
+                message TEXT NOT NULL,
+                detail TEXT,
+                count INTEGER NOT NULL DEFAULT 1,
+                dismissed_at TEXT
+            )""")
             cols = {r[1] for r in c.execute("PRAGMA table_info(runs)")}
             if "source" not in cols:                      # databases from before 0.3
                 c.execute("ALTER TABLE runs ADD COLUMN source TEXT NOT NULL DEFAULT 'ECB'")
@@ -205,6 +216,51 @@ class Store:
         with self._db() as c:
             row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
         return dict(row) if row else None
+
+    # ---------------------------------------------------------------- notices
+
+    def note(self, level: str, source: str, message: str, detail: str | None = None) -> int:
+        """Record something that went wrong, visible in the UI, not just in logs.
+
+        Identical open notices are collapsed into one row with a count, so a
+        scheduler retrying every 30 seconds cannot bury the page in copies.
+        """
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with self._db() as c:
+            row = c.execute(
+                """SELECT id, count FROM notices
+                   WHERE dismissed_at IS NULL AND level = ? AND source = ? AND message = ?""",
+                (level, source, message)).fetchone()
+            if row:
+                c.execute("UPDATE notices SET count = count + 1, last_at = ?, detail = ? "
+                          "WHERE id = ?", (now, detail, row["id"]))
+                return int(row["id"])
+            cur = c.execute(
+                """INSERT INTO notices (at, last_at, level, source, message, detail)
+                   VALUES (?,?,?,?,?,?)""", (now, now, level, source, message, detail))
+            return int(cur.lastrowid or 0)
+
+    def notices(self, limit: int = 100, open_only: bool = True) -> list[dict]:
+        q = "SELECT * FROM notices"
+        if open_only:
+            q += " WHERE dismissed_at IS NULL"
+        q += " ORDER BY last_at DESC, id DESC LIMIT ?"
+        with self._db() as c:
+            return [dict(r) for r in c.execute(q, (limit,)).fetchall()]
+
+    def dismiss_notice(self, notice_id: int) -> bool:
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with self._db() as c:
+            cur = c.execute("UPDATE notices SET dismissed_at = ? "
+                            "WHERE id = ? AND dismissed_at IS NULL", (now, notice_id))
+            return cur.rowcount > 0
+
+    def dismiss_all_notices(self) -> int:
+        now = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        with self._db() as c:
+            cur = c.execute("UPDATE notices SET dismissed_at = ? WHERE dismissed_at IS NULL",
+                            (now,))
+            return cur.rowcount
 
     def last_auto_at(self) -> float | None:
         """Epoch seconds of the last automatic pass, or None. Lets the scheduler

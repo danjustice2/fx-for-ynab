@@ -4,6 +4,10 @@
 <div class="narrow">
   <h1>{{ code }}</h1>
   <p class="muted">{{ message }}</p>
+  {% if recorded %}
+  <p class="hint">This is recorded in <a href="{{ url_for('notices_page') }}">Notices</a> and will
+    show on every page until dismissed.</p>
+  {% endif %}
   <p><a class="button" href="{{ url_for('dashboard') }}">Back to accounts</a></p>
 </div>
 {% endblock %}

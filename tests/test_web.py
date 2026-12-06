@@ -69,6 +69,7 @@ class FakeApi:
 
     def __init__(self):
         self.puts = []
+        self.fail_puts = set()
 
     def call(self, method, path, payload=None):
         if path == "/plans":
@@ -86,6 +87,8 @@ class FakeApi:
                     return {"data": {"transactions": rows}}
             if method == "PUT" and path.startswith(f"/plans/{p['id']}/transactions/"):
                 txn_id = path.rsplit("/", 1)[1]
+                if txn_id in self.fail_puts:
+                    raise api.YnabError(f"YNAB refused {txn_id}", 422)
                 self.puts.append((p["id"], txn_id, payload["transaction"]))
                 for (plan, _acc), rows in TXNS.items():
                     for t in rows:
@@ -455,6 +458,71 @@ class WebFlow(unittest.TestCase):
         self.assertEqual(time_ago("2026-12-03T12:00:00Z", now), "3 d ago")
         self.assertEqual(time_ago("2026-11-01T12:00:00Z", now), "2026-11-01")
         self.assertEqual(time_ago("", now), "")
+
+    def test_a_failed_conversion_is_recorded_and_shown_on_every_page(self):
+        self.full_flow()
+        self.fake.fail_puts = {"t1"}
+        self.c.post("/accounts/acc_usd/convert",
+                    data={"csrf": self.csrf("/accounts/acc_usd"),
+                          "rate": str(RATE), "rate_date": "2026-12-04"})
+        notices = self.app.store.notices()
+        self.assertEqual(len(notices), 1)
+        self.assertEqual(notices[0]["level"], "error")
+        self.assertEqual(notices[0]["source"], "convert")
+        self.assertIn("1 transaction(s) failed", notices[0]["message"])
+        # visible on the dashboard and on settings, not just the run page
+        for path in ("/", "/settings", "/runs"):
+            self.assertIn("transaction(s) failed", self.c.get(path).get_data(as_text=True), path)
+
+    def test_an_unhandled_exception_becomes_a_notice_and_a_500_page(self):
+        self.app.config.update(TESTING=False, PROPAGATE_EXCEPTIONS=False)
+        # routes must be registered before the app serves anything
+        self.app.add_url_rule("/boom", "boom", lambda: 1 / 0)
+        self.do_setup()
+        r = self.c.get("/boom")
+        self.assertEqual(r.status_code, 500)
+        self.assertIn("has been recorded", r.get_data(as_text=True))
+        notices = self.app.store.notices()
+        self.assertEqual(notices[0]["source"], "app")
+        self.assertIn("ZeroDivisionError", notices[0]["detail"])
+
+    def test_api_errors_are_recorded_by_the_handler(self):
+        self.app.config.update(TESTING=False, PROPAGATE_EXCEPTIONS=False)
+
+        def boom():
+            raise api.YnabError("YNAB is down", 503)
+
+        self.app.add_url_rule("/boom", "boom", boom)
+        self.do_setup()
+        r = self.c.get("/boom")
+        self.assertEqual(r.status_code, 503)
+        notices = self.app.store.notices()
+        self.assertEqual(notices[0]["source"], "ynab")
+        self.assertEqual(notices[0]["level"], "error")
+
+    def test_notices_can_be_dismissed_and_are_not_repeated_while_open(self):
+        self.full_flow()
+        self.fake.fail_puts = {"t1"}
+        for _ in range(2):
+            self.c.post("/accounts/acc_usd/convert",
+                        data={"csrf": self.csrf("/accounts/acc_usd"),
+                              "rate": str(RATE), "rate_date": "2026-12-04"})
+        notices = self.app.store.notices()
+        self.assertEqual(len(notices), 1)                 # collapsed, not duplicated
+        self.assertEqual(notices[0]["count"], 2)
+        self.assertIn("2 times", self.c.get("/").get_data(as_text=True))
+        page = self.c.get("/notices").get_data(as_text=True)
+        self.assertIn("transaction(s) failed", page)
+        r = self.c.post(f"/notices/{notices[0]['id']}/dismiss",
+                        data={"csrf": self.csrf("/notices")})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.app.store.notices(), [])
+        self.assertNotIn("transaction(s) failed", self.c.get("/").get_data(as_text=True))
+
+    def test_notices_page_survives_being_empty(self):
+        self.do_setup()
+        page = self.c.get("/notices").get_data(as_text=True)
+        self.assertIn("Nothing open", page)
 
     def test_unknown_account_is_404(self):
         self.do_setup()
