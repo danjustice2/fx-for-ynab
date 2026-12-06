@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import json
+import logging
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -126,7 +128,13 @@ class Ynab:
 # ---------------------------------------------------------------- rates
 
 _rate_cache: dict[tuple, tuple[float, str, dict]] = {}
-RATE_TTL = 3600
+# Both feeds publish once per business day (ECB around 16:00 CET), so an hourly
+# refresh is 24x more traffic than the data can change. 12 hours keeps a rate
+# never older than about a day while staying polite; the lock stops gunicorn's
+# threads from all fetching the same pair at once after a restart.
+RATE_TTL = 12 * 3600
+_rate_lock = threading.Lock()
+log = logging.getLogger(__name__)
 
 
 def _get_json(url: str) -> dict:
@@ -172,7 +180,7 @@ def currencies() -> dict[str, str]:
 
 
 def rates(base: str, symbols: str | None = None, on: str | None = None) -> tuple[str, dict]:
-    """ECB reference rates for one base. Cached for an hour."""
+    """ECB reference rates for one base. Cached for RATE_TTL."""
     key = ("table", base.upper(), (symbols or "").upper(), on or "latest")
     hit = _rate_cache.get(key)
     if hit and time.time() - hit[0] < RATE_TTL:
@@ -205,15 +213,33 @@ def rate_for(currency: str, base: str) -> tuple[float, str, str]:
     hit = _rate_cache.get(key)
     if hit and time.time() - hit[0] < RATE_TTL:
         return hit[2]["rate"], hit[1], hit[2]["source"]
+    with _rate_lock:                       # one fetch per pair, even with 8 threads
+        hit = _rate_cache.get(key)
+        if hit and time.time() - hit[0] < RATE_TTL:
+            return hit[2]["rate"], hit[1], hit[2]["source"]
+        try:
+            rate, day, source = _fetch_pair(cur, bse)
+        except YnabError as e:
+            if hit:
+                # a publisher outage should not break a conversion that worked
+                # an hour ago; the preview shows the older rate date
+                log.warning("using cached %s/%s from %s: %s", cur, bse, hit[1], e)
+                return hit[2]["rate"], hit[1], hit[2]["source"]
+            raise
+        out = {"rate": rate, "source": source}
+        _rate_cache[key] = (time.time(), day, out)
+        return rate, day, source
+
+
+def _fetch_pair(cur: str, bse: str) -> tuple[float, str, str]:
+    """ECB first, market feed for the pairs the ECB does not publish."""
     try:
         day, table = rates(cur, bse)
         rate = table.get(bse)
         if rate:
-            out = {"rate": float(rate), "source": "ECB"}
-            _rate_cache[key] = (time.time(), day, out)
-            return out["rate"], day, out["source"]
-    except YnabError:
-        pass                                   # fall through to the market feed
+            return float(rate), day, "ECB"
+    except YnabError as e:
+        log.warning("ECB has no usable %s/%s rate: %s", cur, bse, e)
     try:
         data = _get_json(f"{MARKET_API}/currencies/{cur.lower()}.json")
         rate = (data.get(cur.lower()) or {}).get(bse.lower())
@@ -221,7 +247,4 @@ def rate_for(currency: str, base: str) -> tuple[float, str, str]:
         raise YnabError(f"no {cur}/{bse} rate available ({e})") from e
     if not rate:
         raise YnabError(f"no {cur}/{bse} rate available")
-    out = {"rate": float(rate), "source": "market"}
-    day = data.get("date", "")
-    _rate_cache[key] = (time.time(), day, out)
-    return out["rate"], day, out["source"]
+    return float(rate), data.get("date", ""), "market"

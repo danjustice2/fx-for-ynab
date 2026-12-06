@@ -126,6 +126,12 @@ Rates are always *base units per one unit of the account currency* —
 `1 USD = 6.9190 DKK`. A preview older than a 20% rate move is refused rather
 than written, so a stale tab cannot convert at a rate nobody looked at.
 
+Both feeds publish once per business day, so each currency pair is cached for
+**12 hours**: a conversion burst, or four accounts in the same currency, costs
+one HTTP request, not one per transaction. The currency list is cached for a day.
+If a feed is unreachable the last cached rate is used rather than failing the
+page, and its date is on the preview.
+
 ## Command line
 
 The CLI works on the same config and the same run log, so you can set the
