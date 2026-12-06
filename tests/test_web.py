@@ -372,9 +372,12 @@ class WebFlow(unittest.TestCase):
         r = self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")})
         self.assertEqual(r.status_code, 302)
         self.assertIn("/settings", r.headers["Location"])          # sent to pick one
-        self.assertFalse(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"].get("auto"))
-        self.assertIn("no schedule", self.c.get("/accounts/acc_usd/edit").get_data(as_text=True)
-                      .lower())
+        # the switch holds the intent ...
+        self.assertTrue(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"].get("auto"))
+        # ... and the dashboard says plainly it will not run
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertIn("will never run", html)
+        self.assertIn("no schedule", html)
 
     def test_dashboard_says_so_when_auto_has_no_schedule(self):
         self.do_setup()

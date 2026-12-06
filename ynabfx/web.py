@@ -389,16 +389,15 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
         ref = ref_or_404(account_id)
         entry = dict(ref.entry) if isinstance(ref.entry, dict) else {"currency": ref.currency}
         turning_on = not entry.get("auto")
-        if turning_on and not (cfg().get("auto_interval_min") or 0):
-            flash("Automatic conversion has no schedule, so this switch would do nothing. "
-                  "Pick how often it should run first - the account stays marked automatic "
-                  "and will start as soon as you save a schedule.", "error")
-            return redirect(url_for("settings"))
         entry["auto"] = turning_on
         c = cfg()
         c["budgets"][ref.plan_id]["accounts"][account_id] = entry
         st.save_config(c)
-        flash("Automatic conversion " + ("enabled." if entry["auto"] else "disabled."), "ok")
+        if turning_on and not (c.get("auto_interval_min") or 0):
+            flash("Saved, but automatic conversion has no schedule yet, so it will not run. "
+                  "Pick how often it should run and it starts from there.", "error")
+            return redirect(url_for("settings"))
+        flash("Automatic conversion " + ("enabled." if turning_on else "disabled."), "ok")
         return redirect(url_for("dashboard"))
 
     @app.post("/accounts/<account_id>/delete")
