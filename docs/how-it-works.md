@@ -1,0 +1,72 @@
+# How it works
+
+YNAB stores one currency per budget. A foreign-currency account therefore has to be carried
+in the budget's currency. This rewrites each transaction into that currency and records what
+it used to be, in the memo.
+
+```
+amount :  -688.42 DKK      (1 USD = 6.8842 DKK)
+memo   :  -100.00 USD (FX rate: 6.8842)
+```
+
+The memo is the marker as well as the record. Anything carrying `(FX rate: …)` — or the
+older `(CX rate: …)` — is skipped, which is what makes a second run a no-op.
+
+## What is converted, and what is not
+
+| | |
+|---|---|
+| **Converted** | ordinary transactions, and transfers between two accounts in the same foreign currency |
+| **Left alone** | anything already carrying the rate marker, anything with `skip` or `(skipped)` in the memo, reconciliation and starting-balance adjustments, zero-amount rows, and **transfers to an account in a different currency** |
+| **Splits** | converted line by line at the same rate, with the rounding remainder absorbed by the last line so the parts still sum to the parent |
+| **Fees** | `fee: 3.50` in the memo (whole units, account currency) splits the transaction into the converted remainder plus a fee line in the category chosen in Settings |
+
+Cross-currency transfers are the case worth understanding: the two legs of a DKK↔USD
+transfer are not the same number, so converting either side corrupts the pair. Neither is
+touched. A fee noted on a transfer is reported rather than split, because YNAB does not
+allow splits on transfers.
+
+## Which rate, and when
+
+Two sources, and the UI always names the one it used:
+
+- **ECB reference rates** — about 30 currencies, via [Frankfurter](https://frankfurter.dev/),
+  no key and no quota
+- **daily market rates** for everything else — 166 currencies in total, via
+  [currency-api](https://github.com/fawazahmed0/currency-api), MIT, no key
+
+The rate is always *base units per one unit of the account currency*: `1 USD = 6.9190 DKK`,
+never the inverse. It is the latest published daily fix, not the rate on the transaction's
+date — a transaction imported from three weeks ago converts at today's rate.
+
+Both feeds publish once per business day, so each currency pair is cached for **12 hours**.
+A conversion burst, or four accounts in the same currency, costs a single HTTP request. If a
+feed is unreachable the last cached rate is used (its date is on the preview) and a warning
+appears in Notices. A preview opened before a rate move of more than 20% is refused rather
+than written, so a stale tab cannot convert at a rate nobody looked at.
+
+## Several budgets
+
+A budget is the unit of currency, and YNAB categories are budget-specific too. So a
+budget's currency and its fee category belong to that budget, not to the instance: connect
+as many budgets as you like, and each keeps its own.
+
+An account belongs to exactly one budget, which is why the mapping lives under the budget
+and why disconnecting a budget forgets only its own accounts.
+
+## Coming from ynab-multi-currency (rmillan)
+
+The old service records conversions as `100.00 USD (FX rate: 6.8842)`, prepended or appended
+around an existing note with ` · `, skips on the substring `skip`, and older budgets carry a
+deprecated `(CX rate: …)`. All of those are recognised here, so a budget it has been
+converting shows up as already converted and is left alone.
+
+What does **not** carry over: rmillan's per-conversion settings (offset, custom rate, start
+date, memo position) are not imported — you add the account here instead. Its split
+behaviour also differed: it refused splits, while this converts them proportionally.
+
+## Idempotence, in one sentence
+
+Running the preview and conversion twice changes nothing the second time, because the first
+run left the marker in the memo; the only way to re-convert a transaction is to remove that
+marker by hand.
