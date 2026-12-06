@@ -5,7 +5,8 @@
   <div>
     <h1>{{ name }}</h1>
     <p class="muted">{{ pv.currency }} &rarr; {{ pv.base }} at 1 {{ pv.currency }} =
-      {{ '%.4f'|format(pv.rate) }} {{ pv.base }} (ECB, {{ pv.rate_date }}).
+      {{ '%.4f'|format(pv.rate) }} {{ pv.base }}
+      ({{ 'ECB reference rate' if pv.source == 'ECB' else 'daily market rate' }}, {{ pv.rate_date }}).
       {{ pv.todo|length }} of {{ pv.rows|length }} transactions would change.</p>
   </div>
   <a class="button" href="{{ url_for('dashboard') }}">Back</a>

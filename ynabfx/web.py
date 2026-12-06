@@ -216,6 +216,9 @@ def create_app(store: Store | None = None) -> Flask:
         configured = set((cfg().get("accounts") or {}).keys())
         base = base_currency()
         cur_table = api.currencies()
+        ecb = api.ecb_currencies()
+        ecb_list = {c: n for c, n in cur_table.items() if c in ecb}
+        other_list = {c: n for c, n in cur_table.items() if c not in ecb}
 
         if request.method == "POST":
             acc_id = request.form.get("account_id") or ""
@@ -239,7 +242,8 @@ def create_app(store: Store | None = None) -> Flask:
                 flash("Account added. Preview it, then convert.", "ok")
                 return redirect(url_for("preview", account_id=acc_id))
         return render_template("account_new.html", accounts=accounts,
-                               configured=configured, base=base, currencies=cur_table)
+                               configured=configured, base=base,
+                               currencies=ecb_list, other_currencies=other_list)
 
     @app.post("/accounts/<account_id>/auto")
     @login_required
@@ -322,6 +326,7 @@ def create_app(store: Store | None = None) -> Flask:
                     account_id[:8])
         run_id = st.log_run(account_id=account_id, account_name=name, currency=currency,
                             base=base_currency(), rate=rate, rate_date=rate_date,
+                            source=pv.source,
                             converted=result["converted"], skipped=len(pv.rows) - len(pv.todo),
                             fees=result["fees"], errors=result["errors"],
                             trigger="manual")
@@ -356,13 +361,17 @@ def create_app(store: Store | None = None) -> Flask:
             cats = [x for x in client.categories(plan_id()) if not x["hidden"]]
         except api.YnabError:
             pass
+        cur_table = api.currencies()
         if request.method == "POST":
             action = request.form.get("action")
             if action == "general":
                 base = (request.form.get("base") or base_currency()).upper()
                 fee_cat = request.form.get("fee_category_id") or None
-                st.update_config(base=base, fee_category_id=fee_cat)
-                flash("Settings saved.", "ok")
+                if base not in cur_table:
+                    flash(f"{base} is not a currency this app can fetch rates for.", "error")
+                else:
+                    st.update_config(base=base, fee_category_id=fee_cat)
+                    flash("Settings saved.", "ok")
             elif action == "token":
                 tok = (request.form.get("token") or "").strip()
                 try:
@@ -388,7 +397,7 @@ def create_app(store: Store | None = None) -> Flask:
             return redirect(url_for("settings"))
         return render_template("settings.html", cats=cats, cfg=c,
                                token_hint=(st.token()[-4:] if st.token() else ""),
-                               auto_interval=AUTO_INTERVAL)
+                               auto_interval=AUTO_INTERVAL, currencies=cur_table)
 
     # ---------------------------------------------------------------- errors
 
@@ -440,7 +449,8 @@ def run_auto(app) -> list[dict]:
                             rows=pv.todo)
         st.log_run(account_id=acc_id, account_name=meta.get("name") or acc_id[:8],
                    currency=currency, base=(cfg.get("base") or "DKK").upper(),
-                   rate=pv.rate, rate_date=pv.rate_date, converted=result["converted"],
+                   rate=pv.rate, rate_date=pv.rate_date, source=pv.source,
+                   converted=result["converted"],
                    skipped=len(pv.rows) - len(pv.todo), fees=result["fees"],
                    errors=result["errors"], trigger="auto")
         done.append({"account_id": acc_id, "converted": result["converted"]})

@@ -19,13 +19,22 @@
     <label>Currency that account is really kept in
       <select name="currency" required>
         <option value="">- pick the account's own currency -</option>
+        <optgroup label="ECB reference rates">
         {% for code, name in currencies|dictsort %}
-          {% if code != base %}<option value="{{ code }}">{{ code }} - {{ name }}</option>{% endif %}
+          {% if code != base %}<option value="{{ code }}">{{ code }} &middot; {{ name }}</option>{% endif %}
         {% endfor %}
+        </optgroup>
+        <optgroup label="Other currencies (daily market rate)">
+        {% for code, name in other_currencies|dictsort %}
+          {% if code != base %}<option value="{{ code }}">{{ code }} &middot; {{ name }}</option>{% endif %}
+        {% endfor %}
+        </optgroup>
       </select>
     </label>
     <p class="hint">This is the currency the account's transactions are entered in, not the
-      budget's ({{ base }}). Converting turns each transaction into {{ base }}.</p>
+      budget's ({{ base }}). Converting turns each transaction into {{ base }}. The ECB
+      publishes about 30 currencies; for the rest the daily market rate is used and the
+      source is shown on every preview and in the run log.</p>
     <label>Only look at transactions since (optional)
       <input type="date" name="since">
     </label>

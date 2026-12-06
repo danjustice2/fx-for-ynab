@@ -8,9 +8,15 @@
   <input type="hidden" name="action" value="general">
   <h2>Conversion</h2>
   <label>Budget currency
-    <input type="text" name="base" value="{{ cfg.base or 'DKK' }}" maxlength="3" size="4">
+    <select name="base">
+      {% for code, name in currencies|dictsort %}
+      <option value="{{ code }}" {% if code == (cfg.base or 'DKK') %}selected{% endif %}>
+        {{ code }} &middot; {{ name }}</option>
+      {% endfor %}
+    </select>
   </label>
-  <p class="hint">Detected from the budget; override only if YNAB reports it wrongly.</p>
+  <p class="hint">Detected from the budget when you picked it; change it only if YNAB
+    reports the budget's currency wrongly. Every conversion is written in this currency.</p>
   <label>Category for fee lines
     <select name="fee_category_id">
       <option value="">- leave fee lines uncategorised -</option>

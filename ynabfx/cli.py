@@ -66,7 +66,8 @@ def cmd_plan(st: Store, args) -> int:
                       fee_category=cfg.get("fee_category_id"))
     print(f"account {args.account}: {len(pv.rows)} transactions, "
           f"{len(pv.rows) - len(pv.todo)} to leave alone, {len(pv.todo)} to convert "
-          f"at 1 {pv.currency} = {pv.rate:.4f} {pv.base} ({pv.rate_date})")
+          f"at 1 {pv.currency} = {pv.rate:.4f} {pv.base} "
+          f"({pv.source}, {pv.rate_date})")
     for row in sorted(pv.todo, key=lambda r: r.transaction.get("date") or ""):
         t = row.transaction
         print(f"  {t.get('date')} {int(t['amount'])/1000:>12,.2f} {pv.currency} -> "
@@ -99,7 +100,7 @@ def cmd_apply(st: Store, args) -> int:
                           since=args.since or meta.get("since"),
                           fee_category=cfg.get("fee_category_id"))
         print(f"{acc_id[:8]} {currency}: {len(pv.rows)} tx, {len(pv.todo)} to convert "
-              f"at 1 {currency} = {pv.rate:.4f} {base} ({pv.rate_date})")
+              f"at 1 {currency} = {pv.rate:.4f} {base} ({pv.source}, {pv.rate_date})")
         for row in pv.todo[:args.show]:
             t = row.transaction
             flag = f"  [fee {row.fee:g} split]" if row.fee else ""

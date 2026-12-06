@@ -17,6 +17,20 @@ like — a second run is a no-op.
 
 Runs as a small web app in a container, and as a CLI. Both use the same engine.
 
+## Why this exists
+
+YNAB still only supports one currency per budget. The service people used for
+this, `ynab.rmillan.com`, is a hosted Rails demo app whose source was last
+touched in 2019, has no licence, and asks you to hand a stranger's server a
+token with write access to your budget.
+
+This is the same idea, self-hosted, MIT-licensed, single container, no account
+and no OAuth registration: paste a personal access token, choose a password,
+pick the accounts. Your token never leaves your machine except to call YNAB
+itself.
+
+Not affiliated with or endorsed by YNAB.
+
 ## Quick start
 
 ```sh
@@ -77,11 +91,22 @@ you do. Compose binds it to `127.0.0.1` on purpose — do not publish it raw.
   milliunits, so 3.50 USD at 6.8842 becomes 24.095 DKK. A fee noted on a transfer
   is reported instead of split, because YNAB does not allow splits on transfers.
 
-Rates are the ECB daily reference rates through
-[Frankfurter](https://frankfurter.dev/) (no key, no quota), always as *base units
-per one unit of the account currency* — `1 USD = 6.9190 DKK`. A preview older
-than a 20% rate move is refused rather than written, so a stale tab cannot
-convert at a rate nobody looked at.
+## Currencies and rates
+
+Every currency in the picker can be converted. There are two rate sources and
+the UI always says which one was used:
+
+- **ECB reference rates** (about 30 currencies, via
+  [Frankfurter](https://frankfurter.dev/), no key, no quota) — these are the
+  authoritative daily fixes
+- **daily market rates** for everything else (166 currencies in total, via
+  [currency-api](https://github.com/fawazahmed0/currency-api), MIT, no key) —
+  shown as `daily market rate` on the preview and stored as the source in the
+  run log, so a converted transaction can always be told apart from an ECB one
+
+Rates are always *base units per one unit of the account currency* —
+`1 USD = 6.9190 DKK`. A preview older than a 20% rate move is refused rather
+than written, so a stale tab cannot convert at a rate nobody looked at.
 
 ## Command line
 
@@ -126,8 +151,7 @@ YNAB_FX_DATA=./data .venv/bin/gunicorn --bind 127.0.0.1:8098 --workers 1 --threa
 .venv/bin/python -m unittest discover -s tests
 ```
 
-38 tests (24 for the engine, 14 through the web app), no network and no YNAB
-account needed: the conversion rules and the
+51 tests, no network and no YNAB account needed: the conversion rules and the
 engine run against a fake budget, and every web route is exercised through
 Flask's test client — setup, login, CSRF, adding an account, preview, convert,
 the rate-direction guard, the stale-rate guard, auto-sync, and the token being
@@ -147,11 +171,16 @@ like the token itself.
 
 ## Limits
 
-- ECB currencies only (Frankfurter's list): USD, EUR, GBP, SEK, NOK, CHF, JPY and
-  the rest of the ECB reference set. An account in, say, NGN or INR has no rate.
+- Crypto tokens are deliberately not offered; the picker is fiat only.
 - Personal access tokens only, no YNAB OAuth app. For self-hosting that is the
   point: no client secret, no redirect URI, no registration.
 - One budget per instance. Want a second? Run a second container with its own volume.
 - Changing an account's currency means removing it and adding it again.
 - There is no undo button. The original amount and rate are in the memo, but
   reverting is manual.
+- No custom/fixed rate override yet: the rate is the published daily fix, not a
+  rate you type in.
+
+## Licence
+
+MIT. See [LICENSE](LICENSE). Security notes in [SECURITY.md](SECURITY.md).

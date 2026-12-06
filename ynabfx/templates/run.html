@@ -5,7 +5,8 @@
 <div class="card">
   <p><strong>{{ run.account_name }}</strong> &middot; {{ run.currency }} &rarr; {{ run.base }}</p>
   <p class="muted">{{ run.at }} &middot; rate 1 {{ run.currency }} = {{ '%.4f'|format(run.rate) }}
-    {{ run.base }} (ECB {{ run.rate_date }}) &middot; trigger: {{ run.trigger }}</p>
+    {{ run.base }} ({{ 'ECB' if run.source == 'ECB' else 'market' }} {{ run.rate_date }})
+    &middot; trigger: {{ run.trigger }}</p>
   <p>{{ run.converted }} converted, {{ run.skipped }} left alone{% if run.fees %},
      {{ run.fees }} with a fee split{% endif %}.</p>
 </div>
