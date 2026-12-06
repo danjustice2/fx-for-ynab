@@ -1,235 +1,83 @@
-# ynab-fx
+<p align="center"><img src="docs/logo.png" width="96" height="96" alt="ynab-fx"></p>
 
-[![image](https://img.shields.io/badge/image-ghcr.io%2Fdanjustice2%2Ffxynab-2f6f4f)](https://github.com/danjustice2/fxynab/pkgs/container/fxynab)
-[![release](https://img.shields.io/github/v/release/danjustice2/fxynab?color=2f6f4f)](https://github.com/danjustice2/fxynab/releases)
-[![license](https://img.shields.io/badge/licence-MIT-2f6f4f)](LICENSE)
-[![tests](https://img.shields.io/badge/tests-112%20offline-2f6f4f)](#tests)
+<h1 align="center">ynab-fx</h1>
 
-**Keep a foreign-currency account inside a YNAB budget that only has one currency.**
+<p align="center"><strong>Keep a foreign-currency account inside a YNAB budget that only has one currency.</strong></p>
 
-YNAB stores exactly one currency per budget. So a USD account in a DKK budget has to
-be written in DKK — and this rewrites each transaction into the budget currency while
-leaving the original amount and rate in the memo. It is self-hosted, MIT-licensed, and
-never asks anyone else's server for access to your budget.
+<p align="center">
+  <a href="https://github.com/danjustice2/fxynab/pkgs/container/fxynab"><img src="https://img.shields.io/badge/image-ghcr.io-2f6f4f" alt="container image"></a>
+  <a href="https://github.com/danjustice2/fxynab/releases"><img src="https://img.shields.io/github/v/release/danjustice2/fxynab?color=2f6f4f" alt="release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2f6f4f" alt="MIT"></a>
+  <a href="docs/development.md#tests"><img src="https://img.shields.io/badge/tests-112%20offline-2f6f4f" alt="tests"></a>
+</p>
 
 ![The accounts dashboard: two budgets, three accounts, per-account Auto switches](docs/screenshots/dashboard.png)
 
-## Why this exists
+YNAB gives a budget exactly one currency, so a USD account in a DKK budget has to be written in
+DKK. This rewrites each transaction into the budget currency and leaves the original amount and
+rate in the memo — so you keep the real purchase, and a second run changes nothing.
 
-The tool people used for this, `ynab.rmillan.com`, is a hosted Rails demo app whose
-source was last touched in **2019**, carries **no licence**, and — by design — asks you
-to hand a stranger's server a token with **write access to your budget**.
+It exists because the tool people used for this, `ynab.rmillan.com`, is a 2019 Rails demo with
+no licence that asks you to hand a stranger's server a write-capable token for your budget. This
+is self-hosted, MIT, and the token is encrypted with your password.
 
-This does the same job without that trade: it runs on your machine, the token is
-encrypted with your password, and the only outbound requests are to YNAB and two public
-rate feeds. There is no account, no telemetry, no OAuth app to register.
+**Coming from rmillan?** It recognises the same memo marker, including the older `CX rate` form,
+so a budget it was converting shows up as already converted and is left alone
+([details](docs/how-it-works.md#coming-from-ynab-multi-currency-rmillan)).
 
-Not affiliated with or endorsed by YNAB.
-
-### Coming from ynab-multi-currency (rmillan)?
-
-You can switch mid-stream. rmillan records each conversion in the memo as
-`100.00 USD (FX rate: 6.8842)` — sometimes prepended to an existing note, sometimes
-appended after ` · ` — and this recognises exactly that marker, including the deprecated
-`(CX rate: …)` form it used earlier. Its skip keyword is honoured too: `skip`, `skipped`,
-`skip this`.
-
-So on a budget that rmillan has been converting, the first preview here lists those
-transactions as **already converted** and leaves them alone. Add the account, check the
-preview, then stop the old service. Nothing is re-converted, and nothing is converted twice.
-
-## What it does
-
-- **Convert a foreign account into the budget's currency**, transaction by transaction,
-  recording the original in the memo — and skipping anything already converted, so a
-  second run is a no-op.
-- **Preview before writing.** Every change is shown with the rate, the converted amount,
-  the net effect, and a list of what is deliberately being left alone.
-- **Several budgets at once**, each with its own currency and fee category.
-- **Automatic conversion** on a schedule, including at startup for machines that are not
-  always on.
-- **Tells you when something is wrong** — failures and rate-feed problems appear on every
-  page, not just in a log file.
-
-## Install
-
-### Docker (one command)
+## Quick start
 
 ```sh
 docker run -d --name ynab-fx -p 127.0.0.1:8098:8080 \
   -v ynab-fx-data:/data ghcr.io/danjustice2/fxynab:latest
 ```
 
-Then open <http://localhost:8098>. `docker compose up -d` works too if you cloned the
-repo; the image is built for `linux/amd64` and `linux/arm64` on every release.
+Open <http://localhost:8098>, paste a YNAB personal access token, choose a password, connect a
+budget, add the account. Then preview — nothing is written until you press Convert.
 
-### Without Docker
+No Docker? `./scripts/run.sh` (needs Python 3.10+), and `ynab-fx autostart install` to keep it
+running at login. Full options in **[Install](docs/install.md)**.
 
-Needs Python 3.10+ and nothing else:
+## What it does
 
-```sh
-git clone https://github.com/danjustice2/fxynab
-cd fxynab
-./scripts/run.sh          # macOS/Linux — creates .venv, starts, opens the browser
-scripts\run.cmd           # Windows
-```
-
-Or, if you would rather manage it yourself:
-
-```sh
-python3 -m venv .venv && .venv/bin/pip install -e .
-.venv/bin/ynab-fx serve --open          # --host 0.0.0.0 to reach it from other devices
-.venv/bin/ynab-fx autostart install     # start at login: systemd --user / LaunchAgent / Startup
-```
-
-Data lives in `~/.local/state/ynab-fx` by default (`--data <dir>` or `YNAB_FX_DATA` moves
-it). There is no double-clickable app bundle yet — that is the next step, not something
-to pretend exists.
-
-## First run
-
-1. Paste a **YNAB personal access token** — YNAB → *Account Settings* →
-   *Developer Settings* → *New Token*. It is encrypted with the password you choose
-   right there and never shown again.
-2. **Budgets → Connect** one or more budgets. Their currency is read from YNAB, so you
-   are not asked.
-3. **Add account** → pick the account, then the currency its transactions are really
-   entered in. That is the account's currency, not the budget's.
-4. **Preview** → check the table. **Convert** writes it.
+- **Converts one account at a time**, rewriting transactions into the budget currency and
+  recording the original in the memo: `-100.00 USD (FX rate: 6.8842)`
+- **Previews everything first** — every row, the converted amount, the net change, and what is
+  being skipped and why
+- **Leaves the risky cases alone**: cross-currency transfers (their two legs are not the same
+  number), reconciliation rows, anything already converted, anything marked `skip`
+- **Handles splits and fees**: `fee: 3.50` in a memo splits off a fee line into a category you pick
+- **Several budgets at once**, each with its own currency and fee category
+- **Optional schedule**, and it works on a machine that is only on sometimes — it catches up on
+  the next start
 
 ![Preview: three transactions would change, with the rate, the converted amounts, and what is skipped](docs/screenshots/preview.png)
 
-## How the conversion works
-
-```
-amount :  -688.42 DKK      (1 USD = 6.8842 DKK)
-memo   :  -100.00 USD (FX rate: 6.8842)
-```
-
-The memo is the marker as well as the record: anything carrying `(FX rate: …)` is
-skipped. That is what makes it safe to press Convert repeatedly, or to let a schedule
-run it every few hours.
+## Documentation
 
 | | |
 |---|---|
-| **Converted** | ordinary transactions, and transfers between accounts in the same foreign currency |
-| **Left alone** | anything already converted, anything with `skip` or `(skipped)` in the memo, reconciliation and starting-balance rows, zero-amount rows, and **transfers to an account in a different currency** |
-| **Splits** | converted line by line at the same rate, rounding absorbed by the last line so the parts still sum to the parent |
-| **Fees** | write `fee: 3.50` in the memo (whole units, account currency) and it splits off a fee line into the category you chose |
+| [Install](docs/install.md) | Docker, Python, start at login, reverse proxy, data location, upgrades |
+| [How it works](docs/how-it-works.md) | the memo marker, exact conversion rules, fees, rates and caching, several budgets, rmillan migration |
+| [Running it](docs/operations.md) | automatic conversion, the sealed token, notices, troubleshooting, backups, CLI |
+| [Development](docs/development.md) | layout, tests, regenerating screenshots, release and mirror process |
+| In the app | **Help** explains the rules and links every screen; **Notices** shows anything that went wrong |
 
-Cross-currency transfers are the one that matters: the two legs of a DKK↔USD transfer are
-not the same number, so converting either side would corrupt the pair. Neither is touched.
+## Security, briefly
 
-## Screenshots
-
-**Budgets** — connect as many as you like; each keeps its own currency and fee category.
-
-![Budgets page: connected budgets and the ones available from YNAB](docs/screenshots/budgets.png)
-
-**Help** — the app explains itself. `/help` covers the rules, the rate sources, what to
-do when a run reports failures, and what it deliberately does not do.
-
-![The in-app help page](docs/screenshots/help.png)
-
-## Rates
-
-Two sources, and the UI always says which one was used:
-
-- **ECB reference rates** — about 30 currencies, via [Frankfurter](https://frankfurter.dev/),
-  no key, no quota
-- **daily market rates** for everything else — 166 currencies in total, via
-  [currency-api](https://github.com/fawazahmed0/currency-api), MIT, no key
-
-Rates are always *base units per one unit of the account currency* (`1 USD = 6.9190 DKK`).
-Both feeds publish once per business day, so each pair is cached for **12 hours** — a burst
-of conversions, or four accounts in one currency, costs a single request. A preview older
-than a 20% rate move is refused rather than written, so a stale tab cannot convert at a
-rate nobody looked at. If a feed is down, the last cached rate is used and a warning
-appears in the UI.
-
-## Automatic conversion
-
-Two switches: a **schedule** in Settings (off / 15 min / hourly / 6 h / 12 h / daily) and a
-per-account **Auto** toggle. Both have to be on.
-
-The check runs at startup and every 30 seconds and asks *"has the interval elapsed since the
-last automatic pass?"* — not *"has the app been up for N hours?"*. So a laptop opened for ten
-minutes a day still converts, on the first start after the interval passed. The interval
-means **no more often than N hours**. With the schedule off, a green Auto switch says so
-loudly instead of doing nothing quietly.
-
-## Security model
-
-The token can write to your budget, so:
-
-- it is **encrypted with your password** (scrypt-derived key, never written to disk); only a
-  running, signed-in process holds it in memory
-- a copy of the data directory is useless without the password
-- after a restart the app is **locked until you sign in**, and automatic conversion pauses
-  while locked (it says so in Notices)
-- there is no password reset that recovers the token — worst case you issue a new YNAB token
-- one password, one instance: it is built for one person or one household, not multi-user
-- put it behind your own TLS proxy; the session cookie marks itself `Secure` from
-  `X-Forwarded-Proto`, so there is nothing to configure
-
-If you need unattended conversion after a reboot, set `YNAB_TOKEN` in the container
-environment: read at startup, never stored — but readable by anything that can inspect the
-container. Your trade-off to make.
-
-## Command line
-
-Same config, same run log, so you can set it up in the browser and script it afterwards.
-
-```sh
-ynab-fx serve --open                    # run the web app without Docker
-ynab-fx autostart install|status|remove # start at login
-ynab-fx init --token <pat> --plan <id>  # config without the UI
-ynab-fx accounts                        # account ids per budget
-ynab-fx rates --base DKK
-ynab-fx plan --account <id> --currency USD   # read-only preview
-ynab-fx apply --dry-run
-ynab-fx apply
-```
-
-The sealed token prompts for the password (or takes `YNAB_FX_PASSWORD`).
-
-## Images and releases
-
-`ghcr.io/danjustice2/fxynab` is built by GitHub Actions on every push to `main` and every
-`v*` tag: `latest` follows `main`, tags get `0.7.1` / `0.7` style versions. Pin a version
-rather than tracking the tip if you want stability.
-
-## Tests
-
-```sh
-.venv/bin/python -m unittest discover -s tests
-```
-
-112 tests, no network and no YNAB account needed: the conversion rules and engine run
-against a fake budget, and every route is exercised through Flask's test client — setup,
-login, CSRF, budgets, accounts, preview, convert, the rate-direction guard, the stale-rate
-guard, auto-sync, notices, and the password-sealed token.
-
-One test exists because a version of this shipped multiplying by `DKK→USD` (0.14453)
-instead of `USD→DKK` (6.9190): every amount came out ~48× too small, and it was invisible
-because there happened to be no pending rows. If you touch the rate plumbing, keep
-`test_rate_direction_is_base_per_unit` honest.
+The token can write to your budget, so it is encrypted with your password using a key that is
+never stored; only a signed-in process holds it in memory. After a restart the app is locked
+until you sign in, and automatic conversion pauses while locked. There is no password reset that
+recovers the token — the worst case is issuing a new one. Behind your own TLS proxy the session
+cookie marks itself `Secure`, so there is nothing to configure. Details in
+[Running it](docs/operations.md#the-locked-token).
 
 ## Limits
 
-- Fiat only — no crypto, and a pair neither feed publishes cannot work.
+- Fiat only — no crypto, and a pair neither rate feed publishes cannot work.
 - No custom/fixed rate override: you get the published daily fix.
 - No undo button. The original amount and rate are in the memo; reverting is manual.
-- Personal access tokens only, no OAuth app — that is what keeps it a single container with
-  no registration.
+- One password, one instance: built for one person or household, not multi-user.
 
-## Contributing
-
-Issues and pull requests: <https://github.com/danjustice2/fxynab>. Development happens on a
-private Gitea and is mirrored to GitHub, so please open issues and PRs on GitHub.
-Screenshots are regenerated from a seeded demo instance with
-`python scripts/screenshots.py`, so they cannot drift from the UI.
-
-## Licence
-
-MIT — see [LICENSE](LICENSE). Security notes in [SECURITY.md](SECURITY.md).
+MIT licensed — see [LICENSE](LICENSE) and [SECURITY.md](SECURITY.md). Not affiliated with or
+endorsed by YNAB.
