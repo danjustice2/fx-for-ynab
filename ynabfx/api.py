@@ -85,14 +85,28 @@ class Ynab:
     def accounts(self, plan_id: str) -> list[dict]:
         return self.call("GET", f"/plans/{plan_id}/accounts").get("data", {}).get("accounts", [])
 
-    def categories(self, plan_id: str) -> list[dict]:
+    def categories(self, plan_id: str, include_internal: bool = False) -> list[dict]:
+        """Categories grouped as YNAB returns them.
+
+        The v1 response has no flat `categories` array: every category lives
+        inside its group's `categories`. Reading a top-level list was why the
+        fee-category picker came up empty. Internal groups (Inflow: Ready to
+        Assign, Deferred Income) are not real budget categories, so they are
+        excluded unless asked for.
+        """
         data = self.call("GET", f"/plans/{plan_id}/categories").get("data", {})
-        groups = {g["id"]: g.get("name", "") for g in data.get("category_groups", [])}
         out = []
-        for c in data.get("categories", []):
-            out.append({"id": c["id"], "name": c.get("name", ""),
-                        "group": groups.get(c.get("category_group_id"), ""),
-                        "hidden": bool(c.get("hidden"))})
+        for g in data.get("category_groups") or []:
+            if g.get("deleted"):
+                continue
+            if g.get("internal") and not include_internal:
+                continue
+            for c in g.get("categories") or []:
+                if c.get("deleted"):
+                    continue
+                out.append({"id": c["id"], "name": c.get("name", ""),
+                            "group": g.get("name", ""),
+                            "hidden": bool(c.get("hidden")) or bool(g.get("hidden"))})
         return out
 
     def transactions(self, plan_id: str, account_id: str, since: str | None = None) -> list[dict]:

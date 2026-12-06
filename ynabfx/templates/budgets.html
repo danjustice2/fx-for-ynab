@@ -1,0 +1,57 @@
+{% extends "base.html" %}
+{% block title %}Budgets{% endblock %}
+{% block body %}
+<h1>Budgets</h1>
+<p class="muted">One instance can serve several budgets. Each keeps its own currency and its
+  own fee category; the accounts in it are listed under its own header on the dashboard.</p>
+
+{% if connected %}
+<section class="budget">
+  <div class="budget-head"><h2>Connected</h2></div>
+  <div class="grid">
+    {% for plan_id, b in connected.items() %}
+    <article class="card account">
+      <header>
+        <h3>{{ b.name or plan_id[:8] }}</h3>
+        <p class="muted">{{ b.base }} &middot; {{ (b.accounts or {})|length }} account{{ '' if (b.accounts or {})|length == 1 else 's' }} mapped</p>
+      </header>
+      <footer>
+        <form method="post" action="{{ url_for('remove_budget', plan_id=plan_id) }}" class="inline"
+              onsubmit="return confirm('Disconnect this budget and forget its account mappings? Nothing in YNAB is touched.')">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <button class="link small" type="submit">Disconnect</button>
+        </form>
+      </footer>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+
+<section class="budget">
+  <div class="budget-head"><h2>Available from YNAB</h2></div>
+  <div class="grid">
+    {% for p in plans %}
+    <article class="card account">
+      <header>
+        <h3>{{ p.name }}</h3>
+        <p class="muted">{{ p.id[:8] }}</p>
+      </header>
+      <footer>
+        {% if p.id in connected %}
+          <span class="muted small">connected</span>
+        {% else %}
+        <form method="post" class="inline">
+          <input type="hidden" name="csrf" value="{{ csrf() }}">
+          <input type="hidden" name="plan_id" value="{{ p.id }}">
+          <button class="button primary" type="submit">Connect</button>
+        </form>
+        {% endif %}
+      </footer>
+    </article>
+    {% else %}
+    <p class="muted">No budgets came back from that token.</p>
+    {% endfor %}
+  </div>
+</section>
+{% endblock %}

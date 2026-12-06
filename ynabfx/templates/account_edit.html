@@ -3,20 +3,21 @@
 {% block body %}
 <div class="narrow">
   <h1>{{ name }}</h1>
-  <p class="muted">YNAB account <code>{{ account_id[:8] }}</code></p>
+  <p class="muted">{{ ref.plan_name or ref.plan_id[:8] }} &middot; budget currency {{ ref.base }}
+    &middot; account <code>{{ account_id[:8] }}</code></p>
   <form method="post" class="card">
     <input type="hidden" name="csrf" value="{{ csrf() }}">
     <label>Currency that account is really kept in
       <select name="currency" required>
         <optgroup label="ECB reference rates">
         {% for code, label in currencies|dictsort %}
-          {% if code != base %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>
+          {% if code != ref.base %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>
             {{ code }} &middot; {{ label }}</option>{% endif %}
         {% endfor %}
         </optgroup>
         <optgroup label="Other currencies (daily market rate)">
         {% for code, label in other_currencies|dictsort %}
-          {% if code != base %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>
+          {% if code != ref.base %}<option value="{{ code }}" {% if code == currency %}selected{% endif %}>
             {{ code }} &middot; {{ label }}</option>{% endif %}
         {% endfor %}
         </optgroup>

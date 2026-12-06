@@ -11,70 +11,106 @@ from ynabfx import api
 from ynabfx.store import Store
 from ynabfx.web import create_app
 
-RATE = 6.8842          # 1 USD = 6.8842 DKK, the direction the engine must use
-PLAN = "plan1"
+RATE = 6.8842          # 1 USD (or GBP, here) = 6.8842 of the budget currency
+PLAN = "plan1"          # DKK budget
+PLAN2 = "plan2"         # EUR budget
+
+TXNS = {
+    (PLAN, "acc_usd"): [
+        {"id": "t1", "date": "2026-12-01", "amount": -100000, "memo": "",
+         "payee_name": "Amazon"},
+        {"id": "t2", "date": "2026-12-01", "amount": -5000, "memo": "(skipped)",
+         "payee_name": "Manual"},
+        {"id": "t3", "date": "2026-12-02", "amount": -20000,
+         "memo": "1.00 USD (FX rate: 6.4)", "payee_name": "Old"},
+        {"id": "t4", "date": "2026-12-02", "amount": -30000, "memo": "",
+         "payee_name": "Transfer", "transfer_account_id": "acc_dkk"},
+        {"id": "t5", "date": "2026-12-03", "amount": -50000, "memo": "fee: 3.50",
+         "payee_name": "Wise"},
+    ],
+    (PLAN2, "acc_gbp"): [
+        {"id": "t6", "date": "2026-12-01", "amount": -20000, "memo": "",
+         "payee_name": "UK shop"},
+    ],
+}
+
+# pristine copy: the fake rewrites memos on PUT, so every test must start clean
+PRISTINE = {k: [dict(t) for t in v] for k, v in TXNS.items()}
+
+ACCOUNTS = {
+    PLAN: [{"id": "acc_usd", "name": "Wise USD", "type": "checking", "balance": 100000,
+            "closed": False},
+           {"id": "acc_dkk", "name": "Everyday", "type": "checking", "balance": 500000,
+            "closed": False},
+           {"id": "acc_old", "name": "Closed one", "type": "checking", "balance": 0,
+            "closed": True}],
+    PLAN2: [{"id": "acc_gbp", "name": "Wise GBP", "type": "checking", "balance": 20000,
+             "closed": False}],
+}
+
+PLANS = [{"id": PLAN, "name": "Test Budget", "ccy": "DKK"},
+         {"id": PLAN2, "name": "Household", "ccy": "EUR"}]
+
+# YNAB returns categories NESTED in groups; a flat list is what broke the picker
+CATEGORY_GROUPS = {
+    PLAN: [{"id": "g1", "name": "Fees", "internal": False,
+            "categories": [{"id": "cat_fee", "name": "Bank fees", "hidden": False},
+                           {"id": "cat_hidden", "name": "Hidden fee", "hidden": True}]},
+           {"id": "g_internal", "name": "Internal Master Category", "internal": True,
+            "categories": [{"id": "cat_inflow", "name": "Inflow: Ready to Assign",
+                            "hidden": False}]}],
+    PLAN2: [{"id": "g2", "name": "Bills", "internal": False,
+             "categories": [{"id": "cat_util", "name": "Utilities", "hidden": False}]}],
+}
 
 
 class FakeApi:
-    """Routes the YNAB paths the app uses; records PUTs."""
+    """Routes the YNAB paths the app uses; records PUTs as (plan, txn, payload)."""
 
     def __init__(self):
         self.puts = []
-        self.txns = [
-            {"id": "t1", "date": "2026-12-01", "amount": -100000, "memo": "",
-             "payee_name": "Amazon"},
-            {"id": "t2", "date": "2026-12-01", "amount": -5000, "memo": "(skipped)",
-             "payee_name": "Manual"},
-            {"id": "t3", "date": "2026-12-02", "amount": -20000,
-             "memo": "1.00 USD (FX rate: 6.4)", "payee_name": "Old"},
-            {"id": "t4", "date": "2026-12-02", "amount": -30000, "memo": "",
-             "payee_name": "Transfer", "transfer_account_id": "acc_dkk"},
-            {"id": "t5", "date": "2026-12-03", "amount": -50000, "memo": "fee: 3.50",
-             "payee_name": "Wise"},
-        ]
 
     def call(self, method, path, payload=None):
         if path == "/plans":
-            return {"data": {"plans": [{"id": PLAN, "name": "Test Budget"}]}}
-        if path == f"/plans/{PLAN}":
-            return {"data": {"plan": {"id": PLAN, "name": "Test Budget",
-                                      "currency_format": {"iso_code": "DKK"}}}}
-        if path == f"/plans/{PLAN}/accounts":
-            return {"data": {"accounts": [
-                {"id": "acc_usd", "name": "Wise USD", "type": "checking", "balance": 100000,
-                 "closed": False},
-                {"id": "acc_dkk", "name": "Everyday", "type": "checking", "balance": 500000,
-                 "closed": False},
-                {"id": "acc_old", "name": "Closed one", "type": "checking", "balance": 0,
-                 "closed": True}]}}
-        if path == f"/plans/{PLAN}/categories":
-            return {"data": {"category_groups": [{"id": "g1", "name": "Fees"}],
-                             "categories": [{"id": "cat_fee", "name": "Bank fees",
-                                             "category_group_id": "g1", "hidden": False},
-                                            {"id": "cat_hidden", "name": "Hidden",
-                                             "category_group_id": "g1", "hidden": True}]}}
-        if path.startswith(f"/plans/{PLAN}/accounts/acc_usd/transactions"):
-            return {"data": {"transactions": self.txns}}
-        if method == "PUT" and path.startswith(f"/plans/{PLAN}/transactions/"):
-            txn_id = path.rsplit("/", 1)[1]
-            self.puts.append((txn_id, payload["transaction"]))
-            for t in self.txns:
-                if t["id"] == txn_id:
-                    t["memo"] = payload["transaction"]["memo"]
-            return {"data": {}}
+            return {"data": {"plans": [{"id": p["id"], "name": p["name"]} for p in PLANS]}}
+        for p in PLANS:
+            if path == f"/plans/{p['id']}":
+                return {"data": {"plan": {"id": p["id"], "name": p["name"],
+                                          "currency_format": {"iso_code": p["ccy"]}}}}
+            if path == f"/plans/{p['id']}/accounts":
+                return {"data": {"accounts": ACCOUNTS[p["id"]]}}
+            if path == f"/plans/{p['id']}/categories":
+                return {"data": {"category_groups": CATEGORY_GROUPS[p["id"]]}}
+            for (plan, acc), rows in TXNS.items():
+                if plan == p["id"] and path.startswith(f"/plans/{plan}/accounts/{acc}/transactions"):
+                    return {"data": {"transactions": rows}}
+            if method == "PUT" and path.startswith(f"/plans/{p['id']}/transactions/"):
+                txn_id = path.rsplit("/", 1)[1]
+                self.puts.append((p["id"], txn_id, payload["transaction"]))
+                for (plan, _acc), rows in TXNS.items():
+                    for t in rows:
+                        if t["id"] == txn_id:
+                            t["memo"] = payload["transaction"]["memo"]
+                return {"data": {}}
         raise AssertionError(f"unexpected YNAB call {method} {path}")
+
+    def written(self, plan=PLAN):
+        return {txn: body for p, txn, body in self.puts if p == plan}
 
 
 class WebFlow(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.fake = FakeApi()
+        for k, v in PRISTINE.items():
+            TXNS[k] = [dict(t) for t in v]
         self.p_pairs = [
-            patch.object(api.Ynab, "call", lambda s, m, p, payload=None: self.fake.call(m, p, payload)),
+            patch.object(api.Ynab, "call",
+                         lambda s, m, p, payload=None: self.fake.call(m, p, payload)),
             patch("ynabfx.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")),
             patch("ynabfx.api.currencies",
                   return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone",
-                                "NGN": "Nigerian Naira"}),
+                                "GBP": "British Pound", "NGN": "Nigerian Naira"}),
             patch("ynabfx.api.ecb_currencies",
                   return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone"}),
         ]
@@ -90,6 +126,8 @@ class WebFlow(unittest.TestCase):
             p.stop()
         self.tmp.cleanup()
 
+    # ------------------------------------------------------------ helpers
+
     def csrf(self, path="/settings"):
         html = self.c.get(path).get_data(as_text=True)
         m = re.search(r'name="csrf" value="([^"]+)"', html)
@@ -97,15 +135,34 @@ class WebFlow(unittest.TestCase):
         return m.group(1)
 
     def do_setup(self, token="tok", pw="hunter2hunter2"):
-        tok = self.csrf("/setup")
-        return self.c.post("/setup", data={"csrf": tok, "token": token,
-                                           "password": pw, "password2": pw},
-                           follow_redirects=False)
+        return self.c.post("/setup", data={"csrf": self.csrf("/setup"), "token": token,
+                                           "password": pw, "password2": pw})
+
+    def connect(self, plan=PLAN):
+        return self.c.post("/budgets", data={"csrf": self.csrf("/budgets"),
+                                             "plan_id": plan})
+
+    def add_account(self, acc="acc_usd", currency="USD", plan=PLAN, extra=None):
+        data = {"csrf": self.csrf("/accounts/new"), "account": f"{plan}|{acc}",
+                "currency": currency, "since": "", "auto": ""}
+        data.update(extra or {})
+        return self.c.post("/accounts/new", data=data)
+
+    def full_flow(self, plan=PLAN, acc="acc_usd", currency="USD"):
+        self.do_setup()
+        self.connect(plan)
+        r = self.add_account(acc, currency, plan)
+        self.assertEqual(r.status_code, 302)
+        return self.c.get("/accounts/" + acc).get_data(as_text=True)
+
+    def cfg(self):
+        return self.app.store.config()
 
     # ------------------------------------------------------------ tests
 
     def test_health_and_redirect_to_setup(self):
-        self.assertEqual(self.c.get("/healthz").status_code, 200)
+        body = self.c.get("/healthz").get_json()
+        self.assertEqual(body["budgets"], 0)
         r = self.c.get("/")
         self.assertEqual(r.status_code, 302)
         self.assertIn("/setup", r.headers["Location"])
@@ -117,59 +174,63 @@ class WebFlow(unittest.TestCase):
         self.assertIn("did not work", r.get_data(as_text=True))
         self.assertFalse(self.app.store.has_password)
 
-    def test_setup_then_choose_plan(self):
+    def test_setup_then_connect_a_budget(self):
         r = self.do_setup()
         self.assertEqual(r.status_code, 302)
-        self.assertIn("/plan", r.headers["Location"])
-        html = self.c.get("/plan").get_data(as_text=True)
+        self.assertIn("/budgets", r.headers["Location"])
+        html = self.c.get("/budgets").get_data(as_text=True)
         self.assertIn("Test Budget", html)
-        tok = self.csrf("/plan")
-        r = self.c.post("/plan", data={"csrf": tok, "plan_id": PLAN})
+        self.assertIn("Household", html)
+        r = self.connect()
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(self.app.store.config()["plan_id"], PLAN)
-        self.assertEqual(self.app.store.config()["base"], "DKK")   # from the budget, not asked
+        b = self.cfg()["budgets"][PLAN]
+        self.assertEqual(b["base"], "DKK")          # detected from YNAB
+        self.assertEqual(b["accounts"], {})
+        # connecting twice is a no-op, not a duplicate
+        self.connect()
+        self.assertEqual(len(self.cfg()["budgets"]), 1)
 
     def test_password_gate_on_every_route(self):
         self.do_setup()
-        self.c.post("/logout", data={"csrf": self.csrf("/plan")}, follow_redirects=True)
-        for path in ("/", "/accounts/new", "/runs", "/settings"):
+        self.c.post("/logout", data={"csrf": self.csrf("/budgets")}, follow_redirects=True)
+        for path in ("/", "/accounts/new", "/runs", "/settings", "/budgets"):
             r = self.c.get(path)
             self.assertEqual(r.status_code, 302, path)
             self.assertIn("/login", r.headers["Location"], path)
 
     def test_missing_csrf_is_rejected(self):
         self.do_setup()
-        r = self.c.post("/plan", data={"plan_id": PLAN})
+        r = self.c.post("/budgets", data={"plan_id": PLAN})
         self.assertEqual(r.status_code, 400)
-
-    def full_flow(self):
-        self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
-        tok = self.csrf("/accounts/new")
-        r = self.c.post("/accounts/new",
-                        data={"csrf": tok, "account_id": "acc_usd", "currency": "USD",
-                              "since": "", "auto": ""})
-        self.assertEqual(r.status_code, 302)
-        self.assertIn("/accounts/acc_usd", r.headers["Location"])
-        return self.c.get("/accounts/acc_usd").get_data(as_text=True)
 
     def test_currency_picker_offers_non_ecb_currencies(self):
         self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
+        self.connect()
         html = self.c.get("/accounts/new").get_data(as_text=True)
         self.assertIn("ECB reference rates", html)
         self.assertIn("Other currencies (daily market rate)", html)
         self.assertIn('value="NGN"', html)
         self.assertIn('value="USD"', html)
-        self.assertNotIn('value="DKK"', html)          # the budget's own currency is not a choice
+
+    def test_two_budgets_are_listed_with_their_own_currency(self):
+        self.do_setup()
+        self.connect(PLAN)
+        self.connect(PLAN2)
+        self.assertEqual(set(self.cfg()["budgets"]), {PLAN, PLAN2})
+        self.assertEqual(self.cfg()["budgets"][PLAN2]["base"], "EUR")
+        html = self.c.get("/accounts/new").get_data(as_text=True)
+        self.assertIn("Test Budget (DKK)", html)
+        self.assertIn("Household (EUR)", html)
 
     def test_account_setup_rejects_the_budget_currency(self):
         self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
+        self.connect()
         r = self.c.post("/accounts/new", data={"csrf": self.csrf("/accounts/new"),
-                                               "account_id": "acc_usd", "currency": "DKK"})
+                                               "account": f"{PLAN}|acc_usd",
+                                               "currency": "DKK"})
         self.assertEqual(r.status_code, 200)
         self.assertIn("budget&#39;s own", r.get_data(as_text=True))
+        self.assertEqual(self.cfg()["budgets"][PLAN]["accounts"], {})
 
     def test_preview_then_convert(self):
         html = self.full_flow()
@@ -184,16 +245,46 @@ class WebFlow(unittest.TestCase):
                               "rate": str(RATE), "rate_date": "2026-12-04"})
         self.assertEqual(r.status_code, 302)
         self.assertIn("/runs/", r.headers["Location"])
-        self.assertEqual(len(self.fake.puts), 2)
-        written = dict(self.fake.puts)
+        written = self.fake.written(PLAN)
+        self.assertEqual(set(written), {"t1", "t5"})
         self.assertEqual(written["t1"]["amount"], -688420)
         self.assertIn("(FX rate: 6.8842)", written["t1"]["memo"])
         self.assertEqual([s["amount"] for s in written["t5"]["subtransactions"]],
                          [-368305, 24095])
         run = self.app.store.runs()[0]
         self.assertEqual((run["converted"], run["skipped"]), (2, 3))
-        # idempotent: the marker memo now stops a second conversion
+        self.assertEqual(run["plan_id"], PLAN)
         self.assertIn("Nothing to convert", self.c.get("/accounts/acc_usd").get_data(as_text=True))
+
+    def test_each_budget_converts_into_its_own_currency(self):
+        self.full_flow()                                   # DKK budget, acc_usd
+        self.connect(PLAN2)
+        self.add_account("acc_gbp", "GBP", PLAN2)
+        html = self.c.get("/accounts/acc_gbp").get_data(as_text=True)
+        self.assertIn("GBP", html)
+        self.assertIn("EUR", html)                         # plan2's base, not DKK
+        r = self.c.post("/accounts/acc_gbp/convert",
+                        data={"csrf": self.csrf("/accounts/acc_gbp"),
+                              "rate": str(RATE), "rate_date": "2026-12-04"})
+        self.assertEqual(r.status_code, 302)
+        written = self.fake.written(PLAN2)
+        self.assertEqual(written["t6"]["amount"], -137684)  # -20 GBP x 6.8842
+        self.assertEqual(self.app.store.runs()[0]["base"], "EUR")
+
+    def test_dashboard_groups_accounts_by_budget(self):
+        self.full_flow()
+        self.connect(PLAN2)
+        self.add_account("acc_gbp", "GBP", PLAN2)
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertIn("Test Budget", html)
+        self.assertIn("Household", html)
+        sections = re.split(r'<section class="budget">', html)
+        dkk_section = next(s for s in sections if "Test Budget" in s)
+        eur_section = next(s for s in sections if "Household" in s)
+        self.assertIn("Wise USD", dkk_section)
+        self.assertNotIn("Wise GBP", dkk_section)
+        self.assertIn("Wise GBP", eur_section)
+        self.assertNotIn("Wise USD", eur_section)
 
     def test_rate_is_not_taken_from_the_client_without_validation(self):
         self.full_flow()
@@ -206,22 +297,34 @@ class WebFlow(unittest.TestCase):
         r = self.c.post("/accounts/acc_usd/convert",
                         data={"csrf": self.csrf("/accounts/acc_usd"),
                               "rate": "0.14453", "rate_date": "2026-12-01"})
-        self.assertEqual(r.status_code, 302)                       # back to the preview
-        self.assertIn("/accounts/acc_usd", r.headers["Location"])
-        self.assertEqual(self.fake.puts, [])                       # nothing written
-
-    def test_settings_saves_fee_category_and_base(self):
-        self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
-        html = self.c.get("/settings").get_data(as_text=True)
-        self.assertIn("Fees / Bank fees", html)
-        self.assertIn("Nigerian Naira", html)          # base currency picker is complete
-        self.assertNotIn("Hidden", html)                   # hidden categories stay out
-        r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
-                                           "action": "general", "base": "DKK",
-                                           "fee_category_id": "cat_fee"})
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(self.app.store.config()["fee_category_id"], "cat_fee")
+        self.assertIn("/accounts/acc_usd", r.headers["Location"])
+        self.assertEqual(self.fake.puts, [])
+
+    def test_settings_shows_real_categories_per_budget(self):
+        self.do_setup()
+        self.connect(PLAN)
+        self.connect(PLAN2)
+        html = self.c.get("/settings").get_data(as_text=True)
+        self.assertIn("Fees / Bank fees", html)            # nested groups were the bug
+        self.assertIn("Bills / Utilities", html)           # plan2's own list
+        self.assertNotIn("Hidden fee", html)
+        self.assertNotIn("Inflow: Ready to Assign", html)  # internal groups excluded
+        self.assertIn("Nigerian Naira", html)              # base currency list is complete
+
+    def test_settings_saves_fee_category_and_base_per_budget(self):
+        self.do_setup()
+        self.connect(PLAN)
+        r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                           "action": "budget", "plan_id": PLAN,
+                                           "base": "DKK", "fee_category_id": "cat_fee"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.cfg()["budgets"][PLAN]["fee_category_id"], "cat_fee")
+        r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                           "action": "budget", "plan_id": PLAN,
+                                           "base": "XYZ", "fee_category_id": ""})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.cfg()["budgets"][PLAN]["base"], "DKK")   # junk refused
 
     def test_token_is_encrypted_at_rest(self):
         self.do_setup(token="secret-token-value")
@@ -229,111 +332,88 @@ class WebFlow(unittest.TestCase):
         self.assertNotIn("secret-token-value", raw)
         self.assertEqual(self.app.store.token(), "secret-token-value")
 
-    def test_auto_pass_converts_flagged_accounts_only(self):
+    def test_auto_pass_covers_every_budget(self):
         from ynabfx.web import run_auto
         self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
-        self.c.post("/accounts/new", data={"csrf": self.csrf("/accounts/new"),
-                                           "account_id": "acc_usd", "currency": "USD"})
-        cfg = self.app.store.config()
-        self.assertEqual(run_auto(self.app), [])          # auto not flagged yet
-        self.assertEqual(self.fake.puts, [])
-        cfg["accounts"]["acc_usd"]["auto"] = True
+        self.connect(PLAN)
+        self.connect(PLAN2)
+        self.add_account("acc_usd", "USD", PLAN)
+        self.add_account("acc_gbp", "GBP", PLAN2)
+        self.assertEqual(run_auto(self.app), [])           # nothing flagged yet
+        cfg = self.cfg()
+        cfg["budgets"][PLAN]["accounts"]["acc_usd"]["auto"] = True
+        cfg["budgets"][PLAN2]["accounts"]["acc_gbp"]["auto"] = True
         self.app.store.save_config(cfg)
         done = run_auto(self.app)
-        self.assertEqual(done, [{"account_id": "acc_usd", "converted": 2}])
-        self.assertEqual(len(self.fake.puts), 2)
-        runs = self.app.store.runs()
-        self.assertEqual(runs[0]["trigger"], "auto")
-        self.assertEqual(run_auto(self.app), [])          # nothing left
+        self.assertEqual({d["account_id"] for d in done}, {"acc_usd", "acc_gbp"})
+        self.assertEqual({d["converted"] for d in done}, {2, 1})
+        self.assertEqual({p for p, _t, _b in self.fake.puts}, {PLAN, PLAN2})
+        self.assertEqual(len([r for r in self.app.store.runs() if r["trigger"] == "auto"]), 2)
+        self.assertEqual(run_auto(self.app), [])
 
     def test_auto_can_be_toggled_without_re_adding_the_account(self):
         self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
-        self.c.post("/accounts/new", data={"csrf": self.csrf("/accounts/new"),
-                                           "account_id": "acc_usd", "currency": "USD"})
+        self.connect()
+        self.add_account()
         r = self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")})
         self.assertEqual(r.status_code, 302)
-        self.assertTrue(self.app.store.config()["accounts"]["acc_usd"]["auto"])
+        self.assertTrue(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"]["auto"])
         self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")})
-        self.assertFalse(self.app.store.config()["accounts"]["acc_usd"]["auto"])
+        self.assertFalse(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"]["auto"])
 
     def test_auto_schedule_is_a_setting_not_an_env_var(self):
         self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
+        self.connect()
         html = self.c.get("/settings").get_data(as_text=True)
         self.assertIn('name="auto_interval_min"', html)
-        self.assertNotIn("AUTO_SYNC_INTERVAL_MIN", html)     # no env-var instructions
+        self.assertNotIn("AUTO_SYNC_INTERVAL_MIN", html)
         r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
-                                           "action": "general", "base": "DKK",
-                                           "fee_category_id": "",
-                                           "auto_interval_min": "360"})
+                                           "action": "general", "auto_interval_min": "360"})
         self.assertEqual(r.status_code, 302)
-        self.assertEqual(self.app.store.config()["auto_interval_min"], 360)
-        # nonsense falls back to off rather than crashing the scheduler
+        self.assertEqual(self.cfg()["auto_interval_min"], 360)
         self.c.post("/settings", data={"csrf": self.csrf("/settings"), "action": "general",
-                                       "base": "DKK", "auto_interval_min": "soon"})
-        self.assertEqual(self.app.store.config()["auto_interval_min"], 0)
+                                       "auto_interval_min": "soon"})
+        self.assertEqual(self.cfg()["auto_interval_min"], 0)
 
     def test_account_can_be_edited_without_touching_config_files(self):
         self.full_flow()
-        cfg = self.app.store.config()
-        self.assertEqual(cfg["accounts"]["acc_usd"]["currency"], "USD")
+        self.assertEqual(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"]["currency"], "USD")
         html = self.c.get("/accounts/acc_usd/edit").get_data(as_text=True)
         self.assertIn("Other currencies (daily market rate)", html)
         r = self.c.post("/accounts/acc_usd/edit",
                         data={"csrf": self.csrf("/accounts/acc_usd/edit"),
                               "currency": "EUR", "since": "2026-01-01", "auto": "on"})
         self.assertEqual(r.status_code, 302)
-        entry = self.app.store.config()["accounts"]["acc_usd"]
-        self.assertEqual(entry, {"currency": "EUR", "since": "2026-01-01", "auto": True})
-        # the budget's own currency is refused as an account currency
+        self.assertEqual(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"],
+                         {"currency": "EUR", "since": "2026-01-01", "auto": True})
         r = self.c.post("/accounts/acc_usd/edit",
                         data={"csrf": self.csrf("/accounts/acc_usd/edit"), "currency": "DKK"})
         self.assertEqual(r.status_code, 200)
-        self.assertEqual(self.app.store.config()["accounts"]["acc_usd"]["currency"], "EUR")
+        self.assertEqual(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"]["currency"], "EUR")
 
-    def test_switching_budget_clears_stale_account_mappings(self):
+    def test_disconnecting_one_budget_leaves_the_other_alone(self):
         self.full_flow()
-        self.assertEqual(len(self.app.store.config()["accounts"]), 1)
-        fake = self.fake
-        original = fake.call
-
-        def call(method, path, payload=None):
-            if path == "/plans":
-                return {"data": {"plans": [{"id": PLAN, "name": "Test Budget"},
-                                           {"id": "plan2", "name": "Other Budget"}]}}
-            if path == "/plans/plan2":
-                return {"data": {"plan": {"id": "plan2", "name": "Other Budget",
-                                          "currency_format": {"iso_code": "EUR"}}}}
-            return original(method, path, payload)
-
-        fake.call = call
-        html = self.c.get("/plan").get_data(as_text=True)
-        self.assertIn("Other Budget", html)
-        r = self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": "plan2"})
+        self.connect(PLAN2)
+        self.add_account("acc_gbp", "GBP", PLAN2)
+        r = self.c.post(f"/budgets/{PLAN2}/remove", data={"csrf": self.csrf("/budgets")})
         self.assertEqual(r.status_code, 302)
-        cfg = self.app.store.config()
-        self.assertEqual(cfg["plan_id"], "plan2")
-        self.assertEqual(cfg["accounts"], {})
+        self.assertEqual(set(self.cfg()["budgets"]), {PLAN})
+        self.assertEqual(len(self.cfg()["budgets"][PLAN]["accounts"]), 1)
 
     def test_session_cookie_is_secure_only_over_https(self):
         self.full_flow()
-        # a POST sets a flash, which rewrites the session cookie
-        plain = self.c.post("/accounts/acc_usd/auto",
-                            data={"csrf": self.csrf("/")},
+        plain = self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")},
                             headers={"X-Forwarded-Proto": "http"})
         self.assertNotIn("Secure", plain.headers.get("Set-Cookie", ""))
         self.assertFalse(self.app.config["SESSION_COOKIE_SECURE"])
-        proxied = self.c.post("/accounts/acc_usd/auto",
-                              data={"csrf": self.csrf("/")},
+        proxied = self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")},
                               headers={"X-Forwarded-Proto": "https"})
         self.assertIn("Secure", proxied.headers.get("Set-Cookie", ""))
         self.assertTrue(self.app.config["SESSION_COOKIE_SECURE"])
 
     def test_unknown_account_is_404(self):
         self.do_setup()
-        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
+        self.connect()
         self.assertEqual(self.c.get("/accounts/nope").status_code, 404)
 
 

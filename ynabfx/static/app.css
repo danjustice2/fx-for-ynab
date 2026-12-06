@@ -55,6 +55,11 @@ button.primary { margin-top: .9rem; align-self: flex-start; }
 button.link { background: none; border: 0; padding: 0; color: var(--accent); }
 form.inline { display: inline; }
 .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(19rem, 1fr)); gap: 1rem; }
+.budget-head { display: flex; align-items: baseline; gap: .6rem; margin: 0 0 .75rem; }
+.budget-head h2 { margin: 0; }
+.budget + .budget { border-top: 2px solid var(--line); margin-top: 2rem; padding-top: 1.5rem; }
+.actions { display: flex; gap: .5rem; align-items: center; }
+.account h3 { font-size: 1.02rem; margin: 0 0 .2rem; }
 .account { display: flex; flex-direction: column; margin: 0; }
 .account header h2 { margin: 0; }
 .account footer { margin-top: auto; display: flex; gap: .75rem; align-items: center;

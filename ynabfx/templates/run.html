@@ -3,7 +3,8 @@
 {% block body %}
 <h1>Run {{ run.id }}</h1>
 <div class="card">
-  <p><strong>{{ run.account_name }}</strong> &middot; {{ run.currency }} &rarr; {{ run.base }}</p>
+  <p><strong>{{ run.account_name }}</strong>{% if budget_names.get(run.plan_id) %}
+    &middot; {{ budget_names.get(run.plan_id) }}{% endif %} &middot; {{ run.currency }} &rarr; {{ run.base }}</p>
   <p class="muted">{{ run.at }} &middot; rate 1 {{ run.currency }} = {{ '%.4f'|format(run.rate) }}
     {{ run.base }} ({{ 'ECB' if run.source == 'ECB' else 'market' }} {{ run.rate_date }})
     &middot; trigger: {{ run.trigger }}</p>

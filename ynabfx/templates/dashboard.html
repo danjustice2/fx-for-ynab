@@ -4,49 +4,63 @@
 <div class="head">
   <div>
     <h1>Accounts to convert</h1>
-    <p class="muted">Each card is one YNAB account held in another currency. Converting rewrites its
-      transactions into {{ base }} and leaves the original amount in the memo.</p>
+    <p class="muted">Each card is one YNAB account held in another currency. Converting rewrites
+      its transactions into that budget's currency and leaves the original amount in the memo.</p>
   </div>
-  <a class="button primary" href="{{ url_for('add_account') }}">Add account</a>
+  <div class="actions">
+    <a class="button" href="{{ url_for('budgets_page') }}">Budgets</a>
+    <a class="button primary" href="{{ url_for('add_account') }}">Add account</a>
+  </div>
 </div>
 
-{% if cards %}
-<div class="grid">
-  {% for c in cards %}
-  <article class="card account">
-    <header>
-      <h2>{{ c.name }}{% if c.closed %} <span class="tag">closed</span>{% endif %}</h2>
-      <p class="muted">{{ c.currency }} &rarr; {{ base }}{% if c.auto %} &middot; auto{% endif %}</p>
-    </header>
-    <p class="muted small">
-      {% if c.last %}
-        Last conversion: {{ c.last.converted }} converted, {{ c.last.skipped }} left alone, {{ c.last.at }}
-      {% else %}
-        Not converted yet.
-      {% endif %}
-    </p>
-    <footer>
-      <a class="button" href="{{ url_for('preview', account_id=c.id) }}">Preview</a>
-      <a class="button" href="{{ url_for('edit_account', account_id=c.id) }}">Edit</a>
-      <form method="post" action="{{ url_for('toggle_auto', account_id=c.id) }}" class="inline">
-        <input type="hidden" name="csrf" value="{{ csrf() }}">
-        <button class="link small" type="submit">{{ 'Turn auto off' if c.auto else 'Turn auto on' }}</button>
-      </form>
-      <form method="post" action="{{ url_for('delete_account', account_id=c.id) }}" class="inline"
-            onsubmit="return confirm('Remove this account from ynab-fx? Nothing in YNAB is touched.')">
-        <input type="hidden" name="csrf" value="{{ csrf() }}">
-        <button class="link small" type="submit">Remove</button>
-      </form>
-    </footer>
-  </article>
+{% if groups %}
+  {% for g in groups %}
+  <section class="budget">
+    <div class="budget-head">
+      <h2>{{ g.name }}</h2>
+      <span class="tag">{{ g.base }}</span>
+      {% if not g.cards %}<span class="muted small">no accounts mapped yet</span>{% endif %}
+    </div>
+    {% if g.cards %}
+    <div class="grid">
+      {% for c in g.cards %}
+      <article class="card account">
+        <header>
+          <h3>{{ c.name }}{% if c.closed %} <span class="tag">closed</span>{% endif %}</h3>
+          <p class="muted">{{ c.currency }} &rarr; {{ g.base }}{% if c.auto %} &middot; auto{% endif %}</p>
+        </header>
+        <p class="muted small">
+          {% if c.last %}
+            Last: {{ c.last.converted }} converted, {{ c.last.skipped }} left alone, {{ c.last.at }}
+          {% else %}
+            Not converted yet.
+          {% endif %}
+        </p>
+        <footer>
+          <a class="button" href="{{ url_for('preview', account_id=c.id) }}">Preview</a>
+          <a class="button" href="{{ url_for('edit_account', account_id=c.id) }}">Edit</a>
+          <form method="post" action="{{ url_for('toggle_auto', account_id=c.id) }}" class="inline">
+            <input type="hidden" name="csrf" value="{{ csrf() }}">
+            <button class="link small" type="submit">{{ 'Auto off' if c.auto else 'Auto on' }}</button>
+          </form>
+          <form method="post" action="{{ url_for('delete_account', account_id=c.id) }}" class="inline"
+                onsubmit="return confirm('Remove this account from ynab-fx? Nothing in YNAB is touched.')">
+            <input type="hidden" name="csrf" value="{{ csrf() }}">
+            <button class="link small" type="submit">Remove</button>
+          </form>
+        </footer>
+      </article>
+      {% endfor %}
+    </div>
+    {% endif %}
+  </section>
   {% endfor %}
-</div>
 {% else %}
 <div class="card empty">
-  <h2>No accounts configured yet</h2>
-  <p>Add the foreign-currency account from your budget, pick the currency it is really kept in,
-     then preview what would change before anything is written.</p>
-  <a class="button primary" href="{{ url_for('add_account') }}">Add account</a>
+  <h2>No budget connected yet</h2>
+  <p>Connect a YNAB budget first, then map the accounts in it that are held in another
+     currency. You can connect as many budgets as you like.</p>
+  <a class="button primary" href="{{ url_for('budgets_page') }}">Connect a budget</a>
 </div>
 {% endif %}
 
@@ -55,7 +69,8 @@
 <ul class="runlist">
   {% for r in runs %}
   <li><a href="{{ url_for('run_detail', run_id=r.id) }}">{{ r.at }}</a>
-      {{ r.account_name }} &middot; {{ r.converted }} converted, {{ r.skipped }} skipped
+      {{ budget_names.get(r.plan_id, '') }}{% if budget_names.get(r.plan_id) %} &middot; {% endif %}{{ r.account_name }}
+      &middot; {{ r.converted }} converted, {{ r.skipped }} skipped
       {% if r.errors != '[]' %}<span class="tag warn">errors</span>{% endif %}</li>
   {% endfor %}
 </ul>

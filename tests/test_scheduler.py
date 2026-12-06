@@ -10,33 +10,46 @@ from ynabfx import api
 from ynabfx.store import Store
 from ynabfx.web import auto_due, create_app, run_auto
 
-from test_web import PLAN, RATE, FakeApi
+from test_web import PLAN, PRISTINE, RATE, TXNS, FakeApi
 
 
 class Due(unittest.TestCase):
+    @staticmethod
+    def cfg(interval, auto=True, extra_budget=False):
+        budgets = {"p1": {"name": "One", "base": "DKK",
+                          "accounts": {"a": {"currency": "USD", "auto": auto}}}}
+        if extra_budget:
+            budgets["p2"] = {"name": "Two", "base": "EUR",
+                             "accounts": {"b": {"currency": "GBP", "auto": auto}}}
+        return {"auto_interval_min": interval, "budgets": budgets}
+
     def test_off_means_off(self):
-        cfg = {"auto_interval_min": 0, "accounts": {"a": {"currency": "USD", "auto": True}}}
-        self.assertFalse(auto_due(cfg, None, 1000))
+        self.assertFalse(auto_due(self.cfg(0), None, 1000))
 
     def test_no_account_flagged_means_nothing_to_do(self):
-        cfg = {"auto_interval_min": 60, "accounts": {"a": {"currency": "USD"}}}
-        self.assertFalse(auto_due(cfg, None, 1000))
+        self.assertFalse(auto_due(self.cfg(60, auto=False), None, 1000))
 
     def test_first_run_is_due_then_the_interval_has_to_pass(self):
-        cfg = {"auto_interval_min": 60, "accounts": {"a": {"currency": "USD", "auto": True}}}
+        cfg = self.cfg(60)
         self.assertTrue(auto_due(cfg, None, 1000))
         self.assertFalse(auto_due(cfg, 1000, 1000 + 59 * 60))
         self.assertTrue(auto_due(cfg, 1000, 1000 + 60 * 60))
 
     def test_junk_values_do_not_wedge_the_loop(self):
-        cfg = {"auto_interval_min": "abc", "accounts": {"a": {"currency": "USD", "auto": True}}}
-        self.assertFalse(auto_due(cfg, None, 1000))
+        self.assertFalse(auto_due(self.cfg("abc"), None, 1000))
 
     def test_interval_change_is_picked_up_without_a_restart(self):
-        cfg = {"auto_interval_min": 0, "accounts": {"a": {"currency": "USD", "auto": True}}}
+        cfg = self.cfg(0)
         self.assertFalse(auto_due(cfg, 0, 3600))
         cfg["auto_interval_min"] = 15
         self.assertTrue(auto_due(cfg, 0, 3600))
+
+    def test_a_flag_in_any_budget_counts(self):
+        self.assertTrue(auto_due(self.cfg(60, extra_budget=True), None, 1000))
+        both_off = {"auto_interval_min": 60,
+                    "budgets": {"p1": {"accounts": {"a": {"currency": "USD"}}},
+                                "p2": {"accounts": {"b": {"currency": "GBP"}}}}}
+        self.assertFalse(auto_due(both_off, None, 1000))
 
 
 class SchedulerUsesTheRunLog(unittest.TestCase):
@@ -46,6 +59,8 @@ class SchedulerUsesTheRunLog(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.fake = FakeApi()
+        for k, v in PRISTINE.items():          # the fake rewrites memos on PUT
+            TXNS[k] = [dict(t) for t in v]
         self.p = patch.object(api.Ynab, "call",
                               lambda s, m, path, payload=None: self.fake.call(m, path, payload))
         self.p.start()
@@ -55,9 +70,12 @@ class SchedulerUsesTheRunLog(unittest.TestCase):
         self.addCleanup(self.r.stop)
         self.app = create_app(Store(Path(self.tmp.name)), scheduler=False)
         st = self.app.store
-        st.update_config(plan_id=PLAN, base="DKK",
-                         accounts={"acc_usd": {"currency": "USD", "auto": True}},
-                         auto_interval_min=60)
+        st.put_token("test-token")
+        st.update_config(auto_interval_min=60,
+                         budgets={PLAN: {"name": "Test Budget", "base": "DKK",
+                                         "fee_category_id": None,
+                                         "accounts": {"acc_usd": {"currency": "USD",
+                                                                  "auto": True}}}})
 
     def test_last_auto_at_starts_empty_and_records_a_pass(self):
         st = self.app.store

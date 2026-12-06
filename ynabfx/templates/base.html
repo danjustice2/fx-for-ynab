@@ -9,10 +9,11 @@
 <body>
 <header class="top">
   <a class="brand" href="{{ url_for('dashboard') }}">ynab<span>-fx</span></a>
-  {% if plan_name %}<span class="plan">{{ plan_name }}{% if base %} &middot; {{ base }}{% endif %}</span>{% endif %}
+  {% if budget_count %}<span class="plan">{{ budget_count }} budget{{ '' if budget_count == 1 else 's' }}</span>{% endif %}
   <nav>
     {% if session.get('ok') %}
       <a href="{{ url_for('dashboard') }}">Accounts</a>
+      <a href="{{ url_for('budgets_page') }}">Budgets</a>
       <a href="{{ url_for('runs') }}">Runs</a>
       <a href="{{ url_for('settings') }}">Settings</a>
       <form method="post" action="{{ url_for('logout') }}" class="inline">
