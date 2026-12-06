@@ -25,7 +25,7 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background
 .brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--ink); }
 .brand span { color: var(--accent); }
 .plan { color: var(--muted); font-size: .9rem; }
-.top nav { margin-left: auto; display: flex; gap: 1rem; align-items: baseline; }
+.top nav { margin-left: auto; display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; }
 .top nav a { text-decoration: none; font-size: .95rem; }
 main { max-width: 62rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
 .narrow { max-width: 30rem; margin: 0 auto; }
@@ -137,8 +137,17 @@ td.memo { color: var(--muted); max-width: 18rem; overflow-wrap: anywhere; }
 footer { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem;
   color: var(--muted); font-size: .8rem; border-top: 1px solid var(--line); }
 @media (max-width: 34rem) {
-  .top nav { margin-left: 0; }
-  td.memo { display: none; }
+  /* the seven nav items do not fit beside the brand on a phone: give the nav
+     its own row and let it wrap, rather than overflowing the viewport */
+  .top { padding: .8rem 1rem; gap: .35rem .75rem; }
+  .top nav { margin-left: 0; width: 100%; gap: .4rem 1rem; }
+  .top nav form.inline { margin: 0; }
+  main { padding: 1.25rem 1rem 2.5rem; }
+  /* on a phone the amount that matters is the converted one: drop the foreign
+     amount, the rate and the memo rather than pushing the result off-screen */
+  td.memo, th.memo, .c-fx, .c-rate { display: none; }
+  /* anything still too wide scrolls inside its own box, not the page */
+  table { display: block; overflow-x: auto; -webkit-overflow-scrolling: touch; }
 }
 </style>
 <style>
@@ -193,7 +202,7 @@ footer { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem;
 
 </main>
 <footer>
-  Self-hosted. Your token and settings live in <code>/tmp/tmpt04fkxdi</code>.
+  Self-hosted. Your token and settings live in <code>/tmp/tmpm4xopl1c</code>.
   The only outbound calls are to YNAB and the rate feeds.
 </footer>
 </body>

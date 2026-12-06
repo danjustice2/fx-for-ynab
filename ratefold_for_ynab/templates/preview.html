@@ -23,18 +23,18 @@
   <input type="hidden" name="rate" value="{{ pv.rate }}">
   <input type="hidden" name="rate_date" value="{{ pv.rate_date }}">
   <table>
-    <thead><tr><th>Date</th><th>Payee</th><th>Memo</th>
-      <th class="num">{{ pv.currency }}</th>{% if pv.date_accurate %}<th class="num">Rate</th>{% endif %}<th class="num">{{ pv.base }}</th></tr></thead>
+    <thead><tr><th class="c-date">Date</th><th class="c-payee">Payee</th><th class="memo">Memo</th>
+      <th class="num c-fx">{{ pv.currency }}</th>{% if pv.date_accurate %}<th class="num c-rate">Rate</th>{% endif %}<th class="num c-conv">{{ pv.base }}</th></tr></thead>
     <tbody>
     {% for r in pv.todo %}
       <tr>
-        <td>{{ r.transaction.date }}</td>
-        <td>{{ r.transaction.payee_name or '' }}</td>
+        <td class="c-date">{{ r.transaction.date }}</td>
+        <td class="c-payee">{{ r.transaction.payee_name or '' }}</td>
         <td class="memo">{{ r.transaction.memo or '' }}{% if r.fee %}
             <span class="tag">fee {{ r.fee }}</span>{% endif %}</td>
-        <td class="num">{{ '%.2f'|format(r.transaction.amount / 1000) }}</td>
-        {% if pv.date_accurate %}<td class="num muted">{{ r.rate|rate }}</td>{% endif %}
-        <td class="num strong">{{ '%.2f'|format(r.converted / 1000) }}</td>
+        <td class="num c-fx">{{ '%.2f'|format(r.transaction.amount / 1000) }}</td>
+        {% if pv.date_accurate %}<td class="num muted c-rate">{{ r.rate|rate }}</td>{% endif %}
+        <td class="num strong c-conv">{{ '%.2f'|format(r.converted / 1000) }}</td>
       </tr>
     {% endfor %}
     </tbody>
