@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fx_for_ynab.store import Store
+from ratefold_for_ynab.store import Store
 
 
 class LegacyStateDir(unittest.TestCase):
@@ -21,20 +21,31 @@ class LegacyStateDir(unittest.TestCase):
             with patch.dict(os.environ, {"XDG_STATE_HOME": tmp}, clear=False):
                 os.environ.pop("YNAB_FX_DATA", None)
                 Store()
-            self.assertTrue((root / "fx-for-ynab" / "config.json").is_file())
+            self.assertTrue((root / "ratefold-for-ynab" / "config.json").is_file())
             self.assertFalse(legacy.exists())
+
+    def test_the_intermediate_name_is_adopted_too(self):
+        # 0.9 moved ynab-fx -> fx-for-ynab; 0.11 moved again. Both must be found.
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "fx-for-ynab").mkdir()
+            (root / "fx-for-ynab" / "config.json").write_text('{"step": 2}')
+            with patch.dict(os.environ, {"XDG_STATE_HOME": tmp}, clear=False):
+                os.environ.pop("YNAB_FX_DATA", None)
+                Store()
+            self.assertTrue((root / "ratefold-for-ynab" / "config.json").is_file())
 
     def test_existing_new_dir_wins(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "ynab-fx").mkdir()
             (root / "ynab-fx" / "config.json").write_text('{"old": true}')
-            (root / "fx-for-ynab").mkdir()
-            (root / "fx-for-ynab" / "config.json").write_text('{"new": true}')
+            (root / "ratefold-for-ynab").mkdir()
+            (root / "ratefold-for-ynab" / "config.json").write_text('{"new": true}')
             with patch.dict(os.environ, {"XDG_STATE_HOME": tmp}, clear=False):
                 os.environ.pop("YNAB_FX_DATA", None)
                 Store()
-            self.assertIn("new", (root / "fx-for-ynab" / "config.json").read_text())
+            self.assertIn("new", (root / "ratefold-for-ynab" / "config.json").read_text())
 
 
 class TokenSources(unittest.TestCase):

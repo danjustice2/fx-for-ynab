@@ -3,8 +3,8 @@ requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "fx-for-ynab"
-version = "0.10.0"
+name = "ratefold-for-ynab"
+version = "0.11.0"
 description = "Convert foreign-currency YNAB accounts into a single-currency budget"
 readme = "README.md"
 license = {text = "MIT"}
@@ -19,10 +19,10 @@ dependencies = [
 container = ["gunicorn>=23"]
 
 [project.scripts]
-fx-for-ynab = "fx_for_ynab.cli:main"
+ratefold-for-ynab = "ratefold_for_ynab.cli:main"
 
 [tool.setuptools]
-packages = ["fx_for_ynab"]
+packages = ["ratefold_for_ynab"]
 
 [tool.setuptools.package-data]
-fx_for_ynab = ["templates/*.html", "static/*.css"]
+ratefold_for_ynab = ["templates/*.html", "static/*.css"]

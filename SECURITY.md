@@ -31,8 +31,8 @@ the token itself.
 This code is AI-assisted ("vibe coded"): the design and review decisions are human, most of the
 implementation was written by an AI coding agent. It has an offline test suite but no external
 security audit. If you are deploying it with a real budget, read the code first — the parts that
-matter for safety are `fx_for_ynab/secrets.py` (token sealing), `fx_for_ynab/api.py` (the only network
-code) and `fx_for_ynab/core.py` (what gets written to YNAB).
+matter for safety are `ratefold_for_ynab/secrets.py` (token sealing), `ratefold_for_ynab/api.py` (the only network
+code) and `ratefold_for_ynab/core.py` (what gets written to YNAB).
 
 ## Reporting
 

@@ -15,7 +15,7 @@ esac
 EOF
 chmod 700 "$askpass"
 git remote get-url github >/dev/null 2>&1 || \
-  git remote add github https://github.com/danjustice2/fx-for-ynab.git
+  git remote add github https://github.com/danjustice2/ratefold-for-ynab.git
 GIT_ASKPASS="$askpass" git -c credential.helper= fetch -q github
 GIT_ASKPASS="$askpass" git -c credential.helper= push github master:main
 GIT_ASKPASS="$askpass" git -c credential.helper= push github --tags

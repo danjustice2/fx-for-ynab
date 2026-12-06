@@ -6,9 +6,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from fx_for_ynab import api
-from fx_for_ynab.store import Store
-from fx_for_ynab.web import auto_due, create_app, run_auto, scheduler_tick
+from ratefold_for_ynab import api
+from ratefold_for_ynab.store import Store
+from ratefold_for_ynab.web import auto_due, create_app, run_auto, scheduler_tick
 
 from test_web import PLAN, PRISTINE, RATE, TXNS, FakeApi
 
@@ -65,7 +65,7 @@ class SchedulerUsesTheRunLog(unittest.TestCase):
                               lambda s, m, path, payload=None: self.fake.call(m, path, payload))
         self.p.start()
         self.addCleanup(self.p.stop)
-        self.r = patch("fx_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB"))
+        self.r = patch("ratefold_for_ynab.api.rate_for", return_value=(RATE, "2026-12-04", "ECB"))
         self.r.start()
         self.addCleanup(self.r.stop)
         self.app = create_app(Store(Path(self.tmp.name)), scheduler=False)
@@ -108,7 +108,7 @@ class SchedulerUsesTheRunLog(unittest.TestCase):
                    base="DKK", rate=RATE, rate_date="2026-12-01", source="ECB",
                    converted=0, skipped=5, fees=0, errors=[], trigger="auto",
                    plan_id=PLAN)
-        with patch("fx_for_ynab.store.Store.last_auto_at",
+        with patch("ratefold_for_ynab.store.Store.last_auto_at",
                    return_value=time.time() - 3 * 86400):
             self.assertEqual(scheduler_tick(self.app),
                              [{"account_id": "acc_usd", "converted": 2}])

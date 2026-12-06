@@ -9,7 +9,7 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY fx_for_ynab ./fx_for_ynab
+COPY ratefold_for_ynab ./ratefold_for_ynab
 COPY wsgi.py ./
 
 # non-root, own group; /data is the only writable path

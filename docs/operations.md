@@ -63,14 +63,14 @@ cannot be decrypted.
 Same config and run log as the UI, so you can set it up in the browser and script it later.
 
 ```sh
-fx-for-ynab serve --open                     # run the web app without Docker
-fx-for-ynab autostart install|status|remove  # start at login
-fx-for-ynab init --token <pat> --plan <id>   # set up without the UI
-fx-for-ynab accounts                         # account ids, per budget
-fx-for-ynab rates --base DKK
-fx-for-ynab plan --account <id> --currency USD   # read-only preview
-fx-for-ynab apply --dry-run
-fx-for-ynab apply
+ratefold-for-ynab serve --open                     # run the web app without Docker
+ratefold-for-ynab autostart install|status|remove  # start at login
+ratefold-for-ynab init --token <pat> --plan <id>   # set up without the UI
+ratefold-for-ynab accounts                         # account ids, per budget
+ratefold-for-ynab rates --base DKK
+ratefold-for-ynab plan --account <id> --currency USD   # read-only preview
+ratefold-for-ynab apply --dry-run
+ratefold-for-ynab apply
 ```
 
 `--data <dir>` or `YNAB_FX_DATA` chooses the data directory; `YNAB_FX_PASSWORD` or a prompt
@@ -78,5 +78,5 @@ unlocks a sealed token for CLI use.
 
 ## Logs
 
-The container logs requests and errors (`docker logs -f fx-for-ynab`). The UI is the primary
+The container logs requests and errors (`docker logs -f ratefold-for-ynab`). The UI is the primary
 place errors appear; the log is the fallback when the app cannot start at all.

@@ -3,13 +3,13 @@
 ## Layout
 
 ```
-fx_for_ynab/api.py      YNAB client + rate feeds (the only network code)
-fx_for_ynab/core.py     conversion rules and the preview/apply engine
-fx_for_ynab/secrets.py  password-sealing of the token (scrypt + Fernet)
-fx_for_ynab/store.py    config.json, sealed token, run log and notices (sqlite)
-fx_for_ynab/web.py      routes, auth, CSRF, scheduler, notices
-fx_for_ynab/cli.py      init/accounts/rates/plan/apply/serve/autostart
-fx_for_ynab/autostart.py  systemd / LaunchAgent / Startup entry generation
+ratefold_for_ynab/api.py      YNAB client + rate feeds (the only network code)
+ratefold_for_ynab/core.py     conversion rules and the preview/apply engine
+ratefold_for_ynab/secrets.py  password-sealing of the token (scrypt + Fernet)
+ratefold_for_ynab/store.py    config.json, sealed token, run log and notices (sqlite)
+ratefold_for_ynab/web.py      routes, auth, CSRF, scheduler, notices
+ratefold_for_ynab/cli.py      init/accounts/rates/plan/apply/serve/autostart
+ratefold_for_ynab/autostart.py  systemd / LaunchAgent / Startup entry generation
 tests/             offline suite, fake YNAB
 ```
 
@@ -53,7 +53,7 @@ GITHUB_TOKEN=... scripts/mirror-github.sh      # master -> main, plus tags
 ```
 
 Releases are tags: `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`, then mirror.
-`.github/workflows/image.yml` builds `ghcr.io/danjustice2/fx-for-ynab` on every push to `main` and
+`.github/workflows/image.yml` builds `ghcr.io/danjustice2/ratefold-for-ynab` on every push to `main` and
 every `v*` tag (multi-arch), so the image always matches the tag.
 
 ## How the code was written
