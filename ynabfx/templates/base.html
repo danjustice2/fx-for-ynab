@@ -16,6 +16,7 @@
       <a href="{{ url_for('budgets_page') }}">Budgets</a>
       <a href="{{ url_for('runs') }}">Runs</a>
       <a href="{{ url_for('settings') }}">Settings</a>
+      <a href="{{ url_for('help_page') }}">Help</a>
       <a href="{{ url_for('notices_page') }}">Notices{% if notice_count %}
         <span class="badge">{{ notice_count }}</span>{% endif %}</a>
       <form method="post" action="{{ url_for('logout') }}" class="inline">

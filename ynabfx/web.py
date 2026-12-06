@@ -560,6 +560,13 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
                                auto_interval=interval, auto_accounts=auto_accounts,
                                currencies=cur_table, version=__version__)
 
+    # ---------------------------------------------------------------- help
+
+    @app.get("/help")
+    @login_required
+    def help_page():
+        return render_template("help.html", auto_interval=cfg().get("auto_interval_min") or 0)
+
     # ---------------------------------------------------------------- notices
 
     @app.get("/notices")

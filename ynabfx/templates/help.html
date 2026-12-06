@@ -1,0 +1,138 @@
+{% extends "base.html" %}
+{% block title %}Help{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>How ynab-fx works</h1>
+    <p class="muted">YNAB keeps exactly one currency per budget. This app keeps a
+      foreign-currency account usable inside such a budget, without a second budget and
+      without hand-converting every transaction.</p>
+  </div>
+</div>
+
+<h2>The idea</h2>
+<div class="card">
+  <p>Every transaction in the foreign account is rewritten into the budget's currency, and
+    the original amount and rate are kept in the memo:</p>
+  <pre class="code">amount : -688.42          the converted amount, in the budget currency (DKK)
+memo   : -100.00 USD (FX rate: 6.8842)     1 USD = 6.8842 DKK</pre>
+  <p>The memo is also the marker. Anything carrying <code>(FX rate: …)</code> is skipped,
+    which is why you can press Convert as often as you like: a second pass changes nothing.</p>
+  <p>An existing note is never thrown away — the marker is appended to it, so
+    <code>groceries</code> becomes <code>groceries | -100.00 USD (FX rate: 6.8842)</code>.
+    Payee, category, date, account and splits stay as they were.</p>
+</div>
+
+<h2>Using it</h2>
+<div class="card">
+  <ol class="steps">
+    <li><strong>Connect a budget.</strong> Budgets → Connect. The budget's own currency is
+      read from YNAB, so there is nothing to type.</li>
+    <li><strong>Add the foreign account.</strong> Add account → pick the account, then pick
+      the currency its transactions are really entered in. That is the account's currency,
+      not the budget's.</li>
+    <li><strong>Preview.</strong> You get the list of transactions that would change, the
+      rate, the resulting amounts, and what is being left alone and why. Nothing has been
+      written yet.</li>
+    <li><strong>Convert.</strong> This writes those transactions to YNAB. You land on the
+      run page, which records the rate, the counts, and any per-transaction errors.</li>
+  </ol>
+</div>
+
+<h2>What is converted, and what is left alone</h2>
+<div class="card">
+  <ul>
+    <li><strong>Converted:</strong> ordinary transactions, and transfers between two
+      accounts that are both in the same foreign currency.</li>
+    <li><strong>Left alone:</strong> anything already carrying the rate marker, anything with
+      <code>skip</code> or <code>(skipped)</code> in the memo, reconciliation and
+      starting-balance adjustments, zero-amount rows, and <strong>transfers to an account in
+      a different currency</strong>.</li>
+  </ul>
+  <p class="hint">That last one matters: the two legs of a DKK↔USD transfer are not the same
+    number. Converting either side would corrupt the pair, so neither is touched.</p>
+  <p>To exclude one transaction, put <code>skip</code> in its YNAB memo and reload the
+    preview. To include it again, remove the word.</p>
+</div>
+
+<h2>Automatic conversion</h2>
+<div class="card">
+  <p>Two switches: a <strong>schedule</strong> in Settings (off, 15 minutes, hourly, 6 or 12
+    hours, daily) and a per-account <strong>Auto</strong> toggle on the account card. Both
+    have to be on for a pass to happen.</p>
+  <p>The pass checks “has the interval elapsed since the last automatic run?” at startup and
+    every 30 seconds. So the interval means <em>no more often than</em> N hours: if the app is
+    only running while you use it, it catches up on the next start rather than waiting for
+    uptime it will never accumulate.</p>
+  <p class="hint">With the schedule off, a green Auto switch cannot do anything — the
+    dashboard says so and links you to Settings. If the app is not running at all, nothing
+    converts, obviously.</p>
+</div>
+
+<h2>Fees</h2>
+<div class="card">
+  <p>Write <code>fee: 3.50</code> in the memo (whole units, in the account's own currency)
+    and the transaction is split: the converted amount minus the fee, plus a fee line in the
+    category chosen in Settings. YNAB does not allow splits on transfers, so a fee noted on a
+    transfer is reported rather than written.</p>
+</div>
+
+<h2>Where the rates come from</h2>
+<div class="card">
+  <p>ECB reference rates for the currencies the ECB publishes, and a daily market feed for
+    the rest — the preview always names which one was used, and the run log records it.</p>
+  <p class="hint">The rate is the latest published daily fix, not the rate on the
+    transaction's date — a transaction you import from three weeks ago converts at today's
+    rate. Both publishers update once a business day, so each pair is cached for 12 hours; a
+    burst of conversions costs one request. If a publisher is unreachable, the last cached
+    rate is used and a warning appears in Notices. A preview opened before a rate move of
+    more than 20% is refused rather than written, so an old tab cannot convert at a rate
+    nobody looked at.</p>
+</div>
+
+<h2>Several budgets</h2>
+<div class="card">
+  <p>Connect as many as you like. Each keeps its own currency and its own fee category,
+    because both belong to the budget in YNAB, not to this app. The dashboard groups accounts
+    under their budget, and disconnecting one leaves the others untouched.</p>
+</div>
+
+<h2>Your data</h2>
+<div class="card">
+  <p>Everything lives in the data directory shown in Settings: the token (encrypted), the
+    configuration, the run log and the notices. There is no account here, no analytics and no
+    telemetry. The only outbound requests are to YNAB and to the two rate feeds.</p>
+</div>
+
+<h2>When something looks wrong</h2>
+<div class="card">
+  <ul>
+    <li><strong>Nothing converts:</strong> check Notices and Settings. The usual causes are
+      the schedule being off, no account being marked Auto, or that everything is already
+      converted.</li>
+    <li><strong>“no USD/DKK rate available”:</strong> the pair is not published by either
+      feed. Pick another source currency, or wait for the feed to recover — the notice tells
+      you which.</li>
+    <li><strong>The token is rejected:</strong> YNAB → Account Settings → Developer Settings →
+      New Token, then Settings → replace token.</li>
+    <li><strong>A run reports failures:</strong> open Runs → that run. Each failed transaction
+      is listed with YNAB's reason; nothing was lost, and a new preview will pick them up
+      again.</li>
+    <li><strong>Wrong currency or account?</strong> Edit the account card; already-converted
+      rows keep the rate in their memo and are not re-converted. There is no rollback, so
+      correct individual transactions in YNAB by hand.</li>
+  </ul>
+</div>
+
+<h2>Limits worth knowing</h2>
+<div class="card">
+  <ul>
+    <li>No undo button. The original amount and rate are in the memo, but reverting is manual.</li>
+    <li>No custom/fixed rate override: you get the published daily fix, not a rate you type.</li>
+    <li>Fiat currencies only — no crypto, and a pair neither feed publishes cannot work.</li>
+    <li>One password, one instance. It is built for one person or one household, not as a
+      multi-user service.</li>
+    <li>Not affiliated with or endorsed by YNAB.</li>
+  </ul>
+</div>
+{% endblock %}
