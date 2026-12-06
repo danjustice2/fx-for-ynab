@@ -83,6 +83,53 @@ class Categories(unittest.TestCase):
         self.assertEqual([c["id"] for c in cats], ["c3"])
 
 
+class Caching(unittest.TestCase):
+    """How many HTTP calls we actually make. The feeds are daily; be polite."""
+
+    def setUp(self):
+        api._rate_cache.clear()
+        self.addCleanup(api._rate_cache.clear)
+        self.calls = []
+
+    def _feed(self, url):
+        self.calls.append(url)
+        return {"date": "2026-12-04", "rates": {"DKK": 6.9189}}
+
+    def test_one_fetch_per_pair_no_matter_how_many_conversions(self):
+        with patch("ynabfx.api._get_json", side_effect=self._feed):
+            for _ in range(5):
+                api.rate_for("USD", "DKK")
+            api.rate_for("GBP", "DKK")
+        self.assertEqual(len(self.calls), 2)            # one per pair, not per use
+
+    def test_ttl_is_day_scale_not_hour_scale(self):
+        self.assertGreaterEqual(api.RATE_TTL, 6 * 3600)
+        self.assertLessEqual(api.RATE_TTL, 24 * 3600)
+
+    def test_expired_entry_is_refreshed(self):
+        with patch("ynabfx.api._get_json", side_effect=self._feed):
+            api.rate_for("USD", "DKK")
+            # the pair cache and the rate table age out together
+            for k, (stamp, day, table) in list(api._rate_cache.items()):
+                api._rate_cache[k] = (stamp - api.RATE_TTL - 1, day, table)
+            api.rate_for("USD", "DKK")
+        self.assertEqual(len(self.calls), 2)
+
+    def test_feed_outage_falls_back_to_the_last_rate(self):
+        with patch("ynabfx.api._get_json", side_effect=self._feed):
+            rate, day, source = api.rate_for("USD", "DKK")
+        for k, (stamp, d, out) in list(api._rate_cache.items()):
+            api._rate_cache[k] = (stamp - api.RATE_TTL - 1, d, out)
+        with patch("ynabfx.api._get_json", side_effect=urllib.error.URLError("down")):
+            rate2, day2, source2 = api.rate_for("USD", "DKK")
+        self.assertEqual((rate2, day2, source2), (rate, day, source))
+
+    def test_outage_with_nothing_cached_is_an_error_not_a_guess(self):
+        with patch("ynabfx.api._get_json", side_effect=urllib.error.URLError("down")):
+            with self.assertRaises(api.YnabError):
+                api.rate_for("USD", "DKK")
+
+
 class CurrencyList(unittest.TestCase):
     def setUp(self):
         api._rate_cache.clear()
