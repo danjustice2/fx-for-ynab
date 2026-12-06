@@ -25,6 +25,8 @@ code { font: 13px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; background
 .brand { font-weight: 700; font-size: 1.15rem; text-decoration: none; color: var(--ink); }
 .brand span { color: var(--accent); }
 .plan { color: var(--muted); font-size: .9rem; }
+/* ISO dates must not break mid-token on a narrow column */
+.c-date { white-space: nowrap; }
 .top nav { margin-left: auto; display: flex; gap: 1rem; align-items: baseline; flex-wrap: wrap; }
 .top nav a { text-decoration: none; font-size: .95rem; }
 main { max-width: 62rem; margin: 0 auto; padding: 1.75rem 1.25rem 3rem; }
@@ -327,7 +329,7 @@ footer { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem;
 <h2 class="section">Recent runs</h2>
 <ul class="runlist">
   
-  <li><a href="#">2026-12-06T16:56:56Z</a>
+  <li><a href="#">2026-12-06T16:59:45Z</a>
       Household &middot; Wise USD
       &middot; 12 converted, 3 skipped
       </li>
@@ -337,7 +339,7 @@ footer { max-width: 62rem; margin: 0 auto; padding: 1.5rem 1.25rem 2.5rem;
 
 </main>
 <footer>
-  Self-hosted. Your token and settings live in <code>/tmp/tmpm4xopl1c</code>.
+  Self-hosted. Your token and settings live in <code>/tmp/tmpmt3_28c7</code>.
   The only outbound calls are to YNAB and the rate feeds.
 </footer>
 </body>
