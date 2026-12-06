@@ -26,6 +26,14 @@ the token itself.
 - One password, one budget, no user accounts: this is not a multi-tenant app and
   should not be shared between people who do not already share a budget.
 
+## Provenance
+
+This code is AI-assisted ("vibe coded"): the design and review decisions are human, most of the
+implementation was written by an AI coding agent. It has an offline test suite but no external
+security audit. If you are deploying it with a real budget, read the code first — the parts that
+matter for safety are `ynabfx/secrets.py` (token sealing), `ynabfx/api.py` (the only network
+code) and `ynabfx/core.py` (what gets written to YNAB).
+
 ## Reporting
 
 Open an issue on the repository, or mail the address in the git log. Please do

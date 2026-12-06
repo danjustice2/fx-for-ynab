@@ -9,6 +9,7 @@
   <a href="https://github.com/danjustice2/fxynab/releases"><img src="https://img.shields.io/github/v/release/danjustice2/fxynab?color=2f6f4f" alt="release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2f6f4f" alt="MIT"></a>
   <a href="docs/development.md#tests"><img src="https://img.shields.io/badge/tests-112%20offline-2f6f4f" alt="tests"></a>
+  <a href="#how-this-was-built"><img src="https://img.shields.io/badge/vibe_coded-yes-b06a2f" alt="vibe coded"></a>
 </p>
 
 ![The accounts dashboard: two budgets, three accounts, per-account Auto switches](docs/screenshots/dashboard.png)
@@ -71,6 +72,18 @@ until you sign in, and automatic conversion pauses while locked. There is no pas
 recovers the token — the worst case is issuing a new one. Behind your own TLS proxy the session
 cookie marks itself `Secure`, so there is nothing to configure. Details in
 [Running it](docs/operations.md#the-locked-token).
+
+## How this was built
+
+**This is vibe coded.** I designed it, decided the rules, found the bugs and directed an AI
+coding agent that wrote most of the code. It is not the output of a team, a review process, or a
+security audit.
+
+What that does and does not mean: it has 112 offline tests, including ones written after real
+bugs (an inverted exchange rate, a fee scaled by 1/1000), and it has been running against my own
+budget. But nobody has audited it line by line, and it holds a token that can write to your
+budget. Read the code, or have someone read it, before you trust it with more than a test
+budget. Bug reports about anything that smells like AI-shaped overconfidence are welcome.
 
 ## Limits
 

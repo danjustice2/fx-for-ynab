@@ -56,6 +56,17 @@ Releases are tags: `git tag -a vX.Y.Z -m "..." && git push origin vX.Y.Z`, then 
 `.github/workflows/image.yml` builds `ghcr.io/danjustice2/fxynab` on every push to `main` and
 every `v*` tag (multi-arch), so the image always matches the tag.
 
+## How the code was written
+
+Vibe coded, deliberately stated: the design, rules, bug hunts and review decisions are human;
+most of the code was written by an AI coding agent under that direction. There is no team and no
+audit. The tests are the contract — they are the part of this repo meant to be read and trusted
+before the code is, which is why the two regression tests above are documented rather than
+quietly fixed.
+
+If you are reviewing a change: prefer the smaller diff, distrust clever abstractions, and treat
+money arithmetic as needing an assertion in both directions with a known amount.
+
 ## House rules
 
 - A conversion change needs a test that would fail without it.
