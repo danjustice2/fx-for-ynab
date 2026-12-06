@@ -160,10 +160,10 @@ web UI — nothing to edit in a file, no container restart when you change the
 interval, and `off` means nothing converts without you pressing the button.
 
 **The switch needs a schedule.** With the schedule set to off, turning an account
-to Auto is refused rather than silently doing nothing: you are sent to Settings
-to pick an interval, and the account stays marked so it starts as soon as you
-save one. If the schedule is later set back to off, the dashboard says plainly
-that those accounts will not run.
+to Auto is accepted — the switch keeps your intent — but you are sent to Settings
+with a warning, and the dashboard keeps saying that those accounts will never run
+until a schedule exists. The same warning appears if the schedule is later set
+back to off, so a green switch is never a silent no-op.
 
 **Running it only when you use it works.** The check runs at startup and every 30
 seconds, and it is based on the time since the last automatic pass — not on
