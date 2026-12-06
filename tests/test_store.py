@@ -1,0 +1,50 @@
+"""Token discovery. The CLI has to find a token without the web setup having run."""
+
+import os
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+from ynabfx.store import Store
+
+
+class TokenSources(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.root = Path(self.tmp.name)
+        self.st = Store(self.root)
+        self.addCleanup(self.tmp.cleanup)
+
+    def test_env_wins(self):
+        self.st.put_token("from-config")
+        with patch.dict(os.environ, {"YNAB_TOKEN": "Bearer from-env"}):
+            self.assertEqual(self.st.token(), "from-env")
+
+    def test_encrypted_config_is_read_and_not_stored_in_the_clear(self):
+        self.st.put_token("from-config")
+        self.assertNotIn("from-config", self.st.config_path.read_text())
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(self.st.token(), "from-config")
+
+    def test_falls_back_to_a_token_file_in_the_data_dir(self):
+        (self.root / "ynab.token").write_text("from-file\n")
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(self.st.token(), "from-file")
+
+    def test_falls_back_to_the_agent_credential(self):
+        creds = self.root / ".hermes/credentials"
+        creds.mkdir(parents=True)
+        (creds / "ynab.token").write_text("from-credentials")
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(Path, "home", return_value=self.root):
+            self.assertEqual(self.st.token(), "from-credentials")
+
+    def test_no_token_anywhere_is_empty_not_an_error(self):
+        with patch.dict(os.environ, {}, clear=True), \
+                patch.object(Path, "home", return_value=self.root):
+            self.assertEqual(self.st.token(), "")
+
+
+if __name__ == "__main__":
+    unittest.main()

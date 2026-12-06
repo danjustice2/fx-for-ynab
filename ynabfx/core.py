@@ -133,6 +133,7 @@ class Preview:
     base: str
     rate: float
     rate_date: str
+    source: str = "ECB"
     rows: list[Row] = field(default_factory=list)
 
     @property
@@ -159,16 +160,14 @@ def preview(ynab: api.Ynab, plan_id: str, account_id: str, currency: str,
     currency = currency.upper()
     accounts = dict(accounts)
     accounts.setdefault(account_id, currency)        # classify against itself
-    # ask for "1 USD = ? DKK", i.e. base units per one unit of the account
-    # currency. Asking the other way round (DKK -> USD) yields 0.14 and every
-    # amount comes out ~48x too small.
-    day, table = api.rates(currency, base)
-    rate = table.get(base.upper())
+    # "1 USD = ? DKK": base units per one unit of the account currency. Asking
+    # the other way round (DKK -> USD) yields 0.14 and every amount comes out
+    # ~48x too small. rate_for falls back to the market feed off the ECB list.
+    rate, day, source = api.rate_for(currency, base)
     if not rate:
-        raise api.YnabError(f"no {currency}/{base} rate - "
-                            f"the ECB list does not carry that currency")
+        raise api.YnabError(f"no {currency}/{base} rate available")
     pv = Preview(account_id=account_id, currency=currency, base=base.upper(),
-                 rate=float(rate), rate_date=day)
+                 rate=float(rate), rate_date=day, source=source)
     for t in ynab.transactions(plan_id, account_id, since):
         action, why = fx_classify(t, currency, accounts, base.upper())
         fee = fee_from_memo(t.get("memo")) if action == "convert" else None

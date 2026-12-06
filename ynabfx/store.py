@@ -72,16 +72,30 @@ class Store:
         self.save_config(cfg)
 
     def token(self) -> str:
+        """$YNAB_TOKEN, then the encrypted config value, then the token files.
+
+        The file fallbacks are what the pre-container CLI used, and the README
+        still promises them; dropping them here once meant the CLI sent an
+        empty bearer token and every call answered 401.
+        """
         env = (os.environ.get("YNAB_TOKEN") or "").strip()
         if env:
             return env.removeprefix("Bearer ").strip()
         blob = (self.config().get("token") or "").strip()
-        if not blob:
-            return ""
-        try:
-            return Fernet(self._key()).decrypt(blob.encode()).decode()
-        except (InvalidToken, ValueError):
-            return ""
+        if blob:
+            try:
+                return Fernet(self._key()).decrypt(blob.encode()).decode()
+            except (InvalidToken, ValueError):
+                pass
+        for path in (self.root / "ynab.token",
+                     Path.home() / ".hermes/credentials/ynab.token"):
+            try:
+                val = path.read_text().strip().removeprefix("Bearer ").strip()
+            except OSError:
+                continue
+            if val:
+                return val
+        return ""
 
     # ---------------------------------------------------------------- password
 
@@ -122,12 +136,16 @@ class Store:
                 base TEXT NOT NULL,
                 rate REAL NOT NULL,
                 rate_date TEXT,
+                source TEXT NOT NULL DEFAULT 'ECB',
                 converted INTEGER NOT NULL,
                 skipped INTEGER NOT NULL,
                 fees INTEGER NOT NULL DEFAULT 0,
                 errors TEXT NOT NULL DEFAULT '[]',
                 trigger TEXT NOT NULL DEFAULT 'manual'
             )""")
+            cols = {r[1] for r in c.execute("PRAGMA table_info(runs)")}
+            if "source" not in cols:                      # databases from before 0.3
+                c.execute("ALTER TABLE runs ADD COLUMN source TEXT NOT NULL DEFAULT 'ECB'")
 
     @contextmanager
     def _db(self):
@@ -140,14 +158,15 @@ class Store:
 
     def log_run(self, *, account_id: str, account_name: str, currency: str, base: str,
                 rate: float, rate_date: str, converted: int, skipped: int, fees: int,
-                errors: list, trigger: str = "manual") -> int:
+                errors: list, trigger: str = "manual", source: str = "ECB") -> int:
         with self._db() as c:
             cur = c.execute(
                 """INSERT INTO runs (at, account_id, account_name, currency, base, rate,
-                                     rate_date, converted, skipped, fees, errors, trigger)
-                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                                     rate_date, source, converted, skipped, fees, errors,
+                                     trigger)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)""",
                 (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), account_id, account_name,
-                 currency, base, rate, rate_date, converted, skipped, fees,
+                 currency, base, rate, rate_date, source, converted, skipped, fees,
                  json.dumps(errors), trigger))
             return int(cur.lastrowid or 0)
 

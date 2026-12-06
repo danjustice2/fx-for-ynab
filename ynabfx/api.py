@@ -8,7 +8,28 @@ import urllib.parse
 import urllib.request
 
 YNAB_API = "https://api.ynab.com/v1"
-FX_API = "https://api.frankfurter.app"
+# ECB reference rates. frankfurter.app now 301s here; call the new host directly
+# instead of paying a redirect on every rate lookup.
+FX_API = "https://api.frankfurter.dev/v1"
+# Broad daily market rates, no key, for the currencies the ECB does not publish.
+# MIT-licensed: github.com/fawazahmed0/currency-api
+MARKET_API = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@latest/v1"
+
+# ISO 4217 fiat codes. The market feed also carries crypto tokens ("1inch",
+# "aave", "doge"); a picker full of those is worse than a picker missing the
+# odd exotic currency, so its list is filtered through this.
+FIAT_CODES = set("""
+AED AFN ALL AMD ANG AOA ARS AUD AWG AZN BAM BBD BDT BGN BHD BIF BMD BND BOB BOV
+BRL BSD BTN BWP BYN BZD CAD CDF CHE CHF CHW CLF CLP CNY COP COU CRC CUC CUP CVE
+CZK DJF DKK DOP DZD EGP ERN ETB EUR FJD FKP GBP GEL GHS GIP GMD GNF GTQ GYD HKD
+HNL HRK HTG HUF IDR ILS INR IQD IRR ISK JMD JOD JPY KES KGS KHR KMF KPW KRW KWD
+KYD KZT LAK LBP LKR LRD LSL LYD MAD MDL MGA MKD MMK MNT MOP MRU MUR MVR MWK MXN
+MXV MYR MZN NAD NGN NIO NOK NPR NZD OMR PAB PEN PGK PHP PKR PLN PYG QAR RON RSD
+RUB RWF SAR SBD SCR SDG SEK SGD SHP SLE SLL SOS SRD SSP STN SVC SYP SZL THB TJS
+TMT TND TOP TRY TTD TWD TZS UAH UGX USD USN UYI UYU UYW UZS VED VES VND VUV WST
+XAF XAG XAU XBA XBB XBC XBD XCD XCG XDR XOF XPD XPF XPT XSU XTS XUA XXX YER ZAR
+ZMW ZWG
+""".split())
 
 
 class YnabError(Exception):
@@ -94,20 +115,60 @@ _rate_cache: dict[tuple, tuple[float, str, dict]] = {}
 RATE_TTL = 3600
 
 
+def _get_json(url: str) -> dict:
+    req = urllib.request.Request(url, headers={"Accept": "application/json"})
+    with urllib.request.urlopen(req, timeout=30) as r:
+        return json.loads(r.read())
+
+
+def ecb_currencies() -> dict[str, str]:
+    """The currencies the ECB publishes (code -> name). Cached for a day."""
+    key = ("__ecb_currencies__", "", "")
+    hit = _rate_cache.get(key)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[2]
+    try:
+        table = _get_json(FX_API + "/currencies")
+    except (urllib.error.URLError, ValueError):
+        table = {"USD": "United States Dollar", "EUR": "Euro", "GBP": "British Pound",
+                 "SEK": "Swedish Krona", "NOK": "Norwegian Krone", "CHF": "Swiss Franc",
+                 "DKK": "Danish Krone", "JPY": "Japanese Yen", "CAD": "Canadian Dollar"}
+    _rate_cache[key] = (time.time(), "", table)
+    return table
+
+
+def currencies() -> dict[str, str]:
+    """Every currency this app can convert between: ECB set plus the fiat
+    currencies the market feed carries. Cached for a day."""
+    key = ("__currencies__", "", "")
+    hit = _rate_cache.get(key)
+    if hit and time.time() - hit[0] < 86400:
+        return hit[2]
+    table = dict(ecb_currencies())
+    try:
+        raw = _get_json(MARKET_API + "/currencies.json")
+    except (urllib.error.URLError, ValueError):
+        raw = {}
+    for code, name in raw.items():
+        code = code.upper()
+        if code in FIAT_CODES and code not in table:
+            table[code] = name
+    _rate_cache[key] = (time.time(), "", table)
+    return table
+
+
 def rates(base: str, symbols: str | None = None, on: str | None = None) -> tuple[str, dict]:
-    """ECB reference rates through Frankfurter. Cached for an hour."""
-    key = (base.upper(), (symbols or "").upper(), on or "latest")
+    """ECB reference rates for one base. Cached for an hour."""
+    key = ("table", base.upper(), (symbols or "").upper(), on or "latest")
     hit = _rate_cache.get(key)
     if hit and time.time() - hit[0] < RATE_TTL:
         return hit[1], hit[2]
     path = f"/{on}" if on else "/latest"
-    q = f"?from={base.upper()}"
+    q = f"?base={base.upper()}"
     if symbols:
-        q += "&to=" + symbols.upper()
-    req = urllib.request.Request(FX_API + path + q, headers={"Accept": "application/json"})
+        q += "&symbols=" + symbols.upper()
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            data = json.loads(r.read())
+        data = _get_json(FX_API + path + q)
     except urllib.error.HTTPError as e:
         raise YnabError(f"rate API HTTP {e.code}: {e.read()[:200]!r}", e.code) from e
     except (urllib.error.URLError, ValueError) as e:
@@ -117,18 +178,36 @@ def rates(base: str, symbols: str | None = None, on: str | None = None) -> tuple
     return day, table
 
 
-def currencies() -> dict[str, str]:
-    """Currency code -> name, from the rate provider. Cached for a day."""
-    key = ("__currencies__", "", "")
+def rate_for(currency: str, base: str) -> tuple[float, str, str]:
+    """How much `base` one unit of `currency` is worth, plus the date and source.
+
+    ECB reference rates when the pair is published, otherwise the daily market
+    feed. The direction is deliberately "base per one unit of the account
+    currency" - asking the other way round returns ~0.14 for USD/DKK and every
+    amount lands ~48x too small.
+    """
+    cur, bse = currency.upper(), base.upper()
+    key = ("pair", cur, bse, "")
     hit = _rate_cache.get(key)
-    if hit and time.time() - hit[0] < 86400:
-        return hit[2]
-    req = urllib.request.Request(FX_API + "/currencies", headers={"Accept": "application/json"})
+    if hit and time.time() - hit[0] < RATE_TTL:
+        return hit[2]["rate"], hit[1], hit[2]["source"]
     try:
-        with urllib.request.urlopen(req, timeout=30) as r:
-            table = json.loads(r.read())
-    except (urllib.error.URLError, ValueError):
-        table = {"USD": "United States Dollar", "EUR": "Euro", "GBP": "British Pound",
-                 "SEK": "Swedish Krona", "NOK": "Norwegian Krone", "CHF": "Swiss Franc"}
-    _rate_cache[key] = (time.time(), "", table)
-    return table
+        day, table = rates(cur, bse)
+        rate = table.get(bse)
+        if rate:
+            out = {"rate": float(rate), "source": "ECB"}
+            _rate_cache[key] = (time.time(), day, out)
+            return out["rate"], day, out["source"]
+    except YnabError:
+        pass                                   # fall through to the market feed
+    try:
+        data = _get_json(f"{MARKET_API}/currencies/{cur.lower()}.json")
+        rate = (data.get(cur.lower()) or {}).get(bse.lower())
+    except (urllib.error.URLError, ValueError) as e:
+        raise YnabError(f"no {cur}/{bse} rate available ({e})") from e
+    if not rate:
+        raise YnabError(f"no {cur}/{bse} rate available")
+    out = {"rate": float(rate), "source": "market"}
+    day = data.get("date", "")
+    _rate_cache[key] = (time.time(), day, out)
+    return out["rate"], day, out["source"]

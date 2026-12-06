@@ -71,8 +71,12 @@ class WebFlow(unittest.TestCase):
         self.fake = FakeApi()
         self.p_pairs = [
             patch.object(api.Ynab, "call", lambda s, m, p, payload=None: self.fake.call(m, p, payload)),
-            patch("ynabfx.api.rates", return_value=("2026-12-04", {"DKK": RATE})),
-            patch("ynabfx.api.currencies", return_value={"USD": "US Dollar", "EUR": "Euro"}),
+            patch("ynabfx.api.rate_for", return_value=(RATE, "2026-12-04", "ECB")),
+            patch("ynabfx.api.currencies",
+                  return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone",
+                                "NGN": "Nigerian Naira"}),
+            patch("ynabfx.api.ecb_currencies",
+                  return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone"}),
         ]
         for p in self.p_pairs:
             p.start()
@@ -149,6 +153,16 @@ class WebFlow(unittest.TestCase):
         self.assertIn("/accounts/acc_usd", r.headers["Location"])
         return self.c.get("/accounts/acc_usd").get_data(as_text=True)
 
+    def test_currency_picker_offers_non_ecb_currencies(self):
+        self.do_setup()
+        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
+        html = self.c.get("/accounts/new").get_data(as_text=True)
+        self.assertIn("ECB reference rates", html)
+        self.assertIn("Other currencies (daily market rate)", html)
+        self.assertIn('value="NGN"', html)
+        self.assertIn('value="USD"', html)
+        self.assertNotIn('value="DKK"', html)          # the budget's own currency is not a choice
+
     def test_account_setup_rejects_the_budget_currency(self):
         self.do_setup()
         self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
@@ -201,6 +215,7 @@ class WebFlow(unittest.TestCase):
         self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
         html = self.c.get("/settings").get_data(as_text=True)
         self.assertIn("Fees / Bank fees", html)
+        self.assertIn("Nigerian Naira", html)          # base currency picker is complete
         self.assertNotIn("Hidden", html)                   # hidden categories stay out
         r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
                                            "action": "general", "base": "DKK",
