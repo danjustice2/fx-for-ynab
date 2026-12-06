@@ -97,6 +97,9 @@ def auto_due(cfg: dict, last_auto_at: float | None, now: float) -> bool:
 def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     st = store or Store()
     app = Flask(__name__, static_folder="static", template_folder="templates")
+    # rates read 6.8842 but JPY/DKK reads 0.0453 and NGN/DKK 0.005; one formatter
+    # in core so the preview table and the memo cannot disagree
+    app.jinja_env.filters["rate"] = core.fmt_rate
     app.config.update(
         SECRET_KEY=st.new_session_secret(),
         SESSION_COOKIE_HTTPONLY=True,

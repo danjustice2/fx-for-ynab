@@ -36,8 +36,18 @@ Two sources, and the UI always names the one it used:
   [currency-api](https://github.com/fawazahmed0/currency-api), MIT, no key
 
 The rate is always *base units per one unit of the account currency*: `1 USD = 6.9190 DKK`,
-never the inverse. It is the latest published daily fix, not the rate on the transaction's
-date — a transaction imported from three weeks ago converts at today's rate.
+never the inverse.
+
+**Each transaction converts at the rate of its own date.** A purchase from March 2025 uses
+March 2025's rate, not today's — otherwise a year of history is restated at whatever the
+currency did last week. The preview asks the ECB for the whole span in one time-series request
+(`/v1/2025-01-01..2025-12-31`), so two hundred transactions across a year cost one HTTP call,
+not two hundred. A transaction on a weekend or holiday uses the last published business day.
+The rate used is the one written into the memo, so the record explains itself.
+
+Currencies the ECB does not publish (NGN, and 130-odd others) have no free history, so those
+convert at the current daily market rate and the preview says so — it only shows the per-row
+Rate column when the rates really are date-accurate.
 
 Both feeds publish once per business day, so each currency pair is cached for **12 hours**.
 A conversion burst, or four accounts in the same currency, costs a single HTTP request. If a

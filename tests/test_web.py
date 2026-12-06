@@ -12,6 +12,19 @@ from fx_for_ynab.store import Store
 from fx_for_ynab.web import create_app
 
 RATE = 6.8842          # 1 USD (or GBP, here) = 6.8842 of the budget currency
+
+_offline = None
+
+
+def setUpModule():
+    """Keep the rate history feed out of the test run; tests re-patch for data."""
+    global _offline
+    _offline = patch("fx_for_ynab.api.rate_series", return_value=({}, ""))
+    _offline.start()
+
+
+def tearDownModule():
+    _offline.stop()
 PLAN = "plan1"          # DKK budget
 PLAN2 = "plan2"         # EUR budget
 
@@ -234,6 +247,15 @@ class WebFlow(unittest.TestCase):
         self.assertEqual(r.status_code, 200)
         self.assertIn("budget&#39;s own", r.get_data(as_text=True))
         self.assertEqual(self.cfg()["budgets"][PLAN]["accounts"], {})
+
+    def test_preview_shows_the_rate_for_each_transactions_own_date(self):
+        series = {"2026-12-01": 6.90, "2026-12-02": 6.91, "2026-12-03": 6.92}
+        with patch("fx_for_ynab.api.rate_series", return_value=(series, "ECB")):
+            body = self.full_flow()
+        self.assertIn("each transaction's date", body)
+        self.assertIn('<th class="num">Rate</th>', body)
+        self.assertIn("6.90", body)
+        self.assertIn("6.92", body)
 
     def test_preview_then_convert(self):
         html = self.full_flow()

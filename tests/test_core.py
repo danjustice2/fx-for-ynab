@@ -8,6 +8,20 @@ from fx_for_ynab import api, core
 RATE = 6.8842          # 1 USD = 6.8842 DKK, the direction the engine must use
 ACCS = {"acct_usd": "USD", "acct_dkk": "DKK"}
 
+_offline = None
+
+
+def setUpModule():
+    """No test may reach the rate feeds. Individual tests re-patch to return data."""
+    global _offline
+    from unittest.mock import patch as _patch
+    _offline = _patch("fx_for_ynab.api.rate_series", return_value=({}, ""))
+    _offline.start()
+
+
+def tearDownModule():
+    _offline.stop()
+
 
 class FakeYnab:
     def __init__(self, transactions):
@@ -189,6 +203,62 @@ class ConfigShape(unittest.TestCase):
         self.assertIsNone(core.find_account(cfg, "nope"))
         # the transfer map must be scoped: p2's accounts are not targets for p1
         self.assertEqual(core.account_map(cfg["budgets"]["p1"]["accounts"]), {"a": "USD"})
+
+
+class DateAccurateRates(unittest.TestCase):
+    """A 2025 transaction converted at 2026's rate is wrong. Each row gets its date."""
+
+    def setUp(self):
+        self.txns = [
+            {"id": "a", "date": "2025-03-03", "amount": -100000, "memo": "", "payee_name": "March"},
+            {"id": "b", "date": "2025-03-07", "amount": -100000, "memo": "", "payee_name": "Friday"},
+            {"id": "c", "date": "2025-03-08", "amount": -100000, "memo": "", "payee_name": "Saturday"},
+        ]
+        self.ynab = FakeYnab(self.txns)
+        self.series = {"2025-03-03": 6.50, "2025-03-06": 6.60, "2025-03-07": 6.70}
+
+    def preview(self, series=None):
+        with patch("fx_for_ynab.api.rate_for", return_value=(6.90, "2026-12-04", "ECB")), \
+             patch("fx_for_ynab.api.rate_series", return_value=(series if series is not None
+                                                               else self.series, "ECB")):
+            return core.preview(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS)
+
+    def test_each_row_gets_the_rate_of_its_own_date(self):
+        pv = self.preview()
+        self.assertTrue(pv.date_accurate)
+        rows = {r.transaction["id"]: r for r in pv.todo}
+        self.assertEqual(rows["a"].rate, 6.50)
+        self.assertEqual(rows["b"].rate, 6.70)
+        self.assertEqual(rows["a"].converted, -650000)
+        self.assertEqual(rows["b"].converted, -670000)
+
+    def test_a_weekend_uses_the_last_published_day(self):
+        pv = self.preview()
+        sat = next(r for r in pv.todo if r.transaction["id"] == "c")
+        self.assertEqual(sat.rate, 6.70)          # Friday 7 March
+        self.assertEqual(sat.rate_date, "2025-03-07")
+
+    def test_without_a_series_every_row_keeps_the_current_rate(self):
+        pv = self.preview(series={})
+        self.assertFalse(pv.date_accurate)
+        self.assertEqual({r.rate for r in pv.todo}, {6.90})
+        self.assertEqual({r.rate_date for r in pv.todo}, {"2026-12-04"})
+
+    def test_apply_writes_each_rows_own_rate_into_the_memo(self):
+        pv = self.preview()
+        with patch("fx_for_ynab.api.rate_for", return_value=(6.90, "2026-12-04", "ECB")), \
+             patch("fx_for_ynab.api.rate_series", return_value=(self.series, "ECB")):
+            core.apply(self.ynab, "plan", "acct_usd", "USD", "DKK", ACCS,
+                       6.90, "2026-12-04", rows=pv.todo)
+        written = dict(self.ynab.puts)
+        self.assertEqual(written["a"]["amount"], -650000)
+        self.assertIn("(FX rate: 6.5000)", written["a"]["memo"])
+        self.assertIn("(FX rate: 6.7000)", written["b"]["memo"])
+
+    def test_a_small_rate_keeps_its_digits(self):
+        # 1 JPY = 0.0087987 DKK: four decimals would say 0.0088 and lose 0.2%
+        self.assertEqual(core.fmt_rate(0.0087987), "0.0087987")
+        self.assertEqual(core.fmt_rate(6.8842), "6.8842")
 
 
 class PreviewAndApply(unittest.TestCase):

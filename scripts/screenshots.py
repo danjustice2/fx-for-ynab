@@ -132,6 +132,10 @@ def main() -> int:
     with tempfile.TemporaryDirectory() as d, \
             patch.object(api.Ynab, "call", fake_call), \
             patch("fx_for_ynab.api.rate_for", return_value=(6.9189, "2026-12-04", "ECB")), \
+            patch("fx_for_ynab.api.rate_series",
+                  return_value=({"2026-11-27": 6.9051, "2026-11-30": 6.9118,
+                                 "2026-12-01": 6.9237, "2026-12-02": 6.9154,
+                                 "2026-12-03": 6.9086, "2026-12-04": 6.9189}, "ECB")), \
             patch("fx_for_ynab.api.currencies",
                   return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone",
                                 "GBP": "British Pound", "NGN": "Nigerian Naira"}):

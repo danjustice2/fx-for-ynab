@@ -81,12 +81,14 @@ memo   :  -100.00 USD (FX rate: 6.8842)</pre>
 <div class="card">
   <p>ECB reference rates for the currencies the ECB publishes, and a daily market feed for
     the rest — the preview always names which one was used, and the run log records it.</p>
-  <p class="hint">The rate is the latest published daily fix, not the rate on the
-    transaction's date — a transaction you import from three weeks ago converts at today's
-    rate. Both publishers update once a business day, so each pair is cached for 12 hours; a
-    burst of conversions costs one request. If a publisher is unreachable, the last cached
-    rate is used and a warning appears in Notices. A preview opened before a rate move of
-    more than 20% is refused rather than written, so an old tab cannot convert at a rate
+  <p class="hint">Each transaction converts at the rate of <em>its own date</em>: a purchase
+    from last March uses last March's rate, not today's. The whole span comes from the ECB in
+    one request, and a weekend or holiday uses the last published business day. Currencies the
+    ECB doesn't publish convert at the current daily market rate, and the preview only shows a
+    per-row Rate column when the rates really are date-accurate. Both publishers update once a
+    business day, so each pair is cached for 12 hours. If a publisher is unreachable, the last
+    cached rate is used and a warning appears in Notices. A preview opened before a rate move
+    of more than 20% is refused rather than written, so an old tab cannot convert at a rate
     nobody looked at.</p>
 </div>
 
