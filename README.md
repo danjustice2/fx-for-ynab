@@ -24,9 +24,10 @@ is also a maintained hosted one, [Currency Converter for YNAB](https://fxforyab.
 which does the job well — this is for people who would rather the token stayed on their own
 machine. Self-hosted, MIT, and the token is encrypted with your password.
 
-**Coming from rmillan?** It recognises the same memo marker, including the older `CX rate` form,
-so a budget it was converting shows up as already converted and is left alone
-([details](docs/how-it-works.md#coming-from-ynab-multi-currency-rmillan)).
+**Coming from another converter?** Both existing tools write the same memo marker — rmillan's
+`100.00 USD (FX rate: 6.8842)` and the older `CX rate` form, and Currency Converter for YNAB's
+`-1,817 JPY (FX rate: 0.0087987)` — so a budget either of them converted shows up as already
+converted and is left alone ([details](docs/how-it-works.md#coming-from-another-converter)).
 
 ## Quick start
 
