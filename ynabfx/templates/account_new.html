@@ -1,0 +1,40 @@
+{% extends "base.html" %}
+{% block title %}Add account{% endblock %}
+{% block body %}
+<div class="narrow">
+  <h1>Add an account</h1>
+  <form method="post" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf() }}">
+    <label>YNAB account
+      <select name="account_id" required>
+        <option value="">- pick one -</option>
+        {% for a in accounts %}
+        <option value="{{ a.id }}" {% if a.id in configured %}disabled{% endif %}>
+          {{ a.name }} ({{ a.type }}, {{ '%.2f'|format(a.balance / 1000) }})
+          {% if a.id in configured %}- already added{% endif %}
+        </option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Currency that account is really kept in
+      <select name="currency" required>
+        <option value="">- pick the account's own currency -</option>
+        {% for code, name in currencies|dictsort %}
+          {% if code != base %}<option value="{{ code }}">{{ code }} - {{ name }}</option>{% endif %}
+        {% endfor %}
+      </select>
+    </label>
+    <p class="hint">This is the currency the account's transactions are entered in, not the
+      budget's ({{ base }}). Converting turns each transaction into {{ base }}.</p>
+    <label>Only look at transactions since (optional)
+      <input type="date" name="since">
+    </label>
+    <label class="checkbox">
+      <input type="checkbox" name="auto"> Convert automatically on a schedule
+    </label>
+    <p class="hint">Needs a schedule interval on the container (<code>AUTO_SYNC_INTERVAL_MIN</code>);
+      with it unset, "auto" only marks the account and nothing runs.</p>
+    <button class="primary" type="submit">Add and preview</button>
+  </form>
+</div>
+{% endblock %}

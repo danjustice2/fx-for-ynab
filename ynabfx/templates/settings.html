@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+{% block title %}Settings{% endblock %}
+{% block body %}
+<h1>Settings</h1>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="action" value="general">
+  <h2>Conversion</h2>
+  <label>Budget currency
+    <input type="text" name="base" value="{{ cfg.base or 'DKK' }}" maxlength="3" size="4">
+  </label>
+  <p class="hint">Detected from the budget; override only if YNAB reports it wrongly.</p>
+  <label>Category for fee lines
+    <select name="fee_category_id">
+      <option value="">- leave fee lines uncategorised -</option>
+      {% for c in cats %}
+      <option value="{{ c.id }}" {% if c.id == cfg.fee_category_id %}selected{% endif %}>
+        {{ c.group }}{% if c.group %} / {% endif %}{{ c.name }}</option>
+      {% endfor %}
+    </select>
+  </label>
+  <p class="hint">Used when a transaction memo says <code>fee: 3.50</code>.</p>
+  <button class="primary" type="submit">Save</button>
+</form>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="action" value="token">
+  <h2>YNAB token</h2>
+  <p class="muted">Currently ending in <code>&hellip;{{ token_hint }}</code>.</p>
+  <label>Replace with a new personal access token
+    <input type="password" name="token" autocomplete="off">
+  </label>
+  <button type="submit">Replace token</button>
+</form>
+
+<form method="post" class="card">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="action" value="password">
+  <h2>Password</h2>
+  <label>New password <input type="password" name="password" minlength="8" autocomplete="new-password"></label>
+  <label>Repeat <input type="password" name="password2" minlength="8" autocomplete="new-password"></label>
+  <button type="submit">Change password</button>
+</form>
+
+<div class="card">
+  <h2>About this instance</h2>
+  <p class="muted small">Data directory: <code>{{ data_dir }}</code>.
+    Automatic conversion: {% if auto_interval %}every {{ auto_interval }} minutes{% else %}off
+    (set <code>AUTO_SYNC_INTERVAL_MIN</code> on the container to enable){% endif %}.</p>
+</div>
+{% endblock %}

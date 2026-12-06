@@ -1,0 +1,168 @@
+"""Everything that survives a restart: config.json, the token key, the run log."""
+from __future__ import annotations
+
+import json
+import os
+import secrets
+import sqlite3
+import time
+from contextlib import contextmanager
+from pathlib import Path
+
+from cryptography.fernet import Fernet, InvalidToken
+from werkzeug.security import check_password_hash, generate_password_hash
+
+
+def data_dir() -> Path:
+    env = os.environ.get("YNAB_FX_DATA")
+    if env:
+        return Path(env)
+    xdg = os.environ.get("XDG_STATE_HOME")
+    return Path(xdg) / "ynab-fx" if xdg else Path.home() / ".local/state/ynab-fx"
+
+
+class Store:
+    def __init__(self, root: Path | None = None):
+        self.root = Path(root) if root else data_dir()
+        self.config_path = self.root / "config.json"
+        self.key_path = self.root / "secret.key"
+        self.db_path = self.root / "runs.sqlite3"
+        self.root.mkdir(parents=True, exist_ok=True)
+        try:
+            os.chmod(self.root, 0o700)
+        except OSError:
+            pass
+        self._init_db()
+
+    # ---------------------------------------------------------------- config
+
+    def config(self) -> dict:
+        if not self.config_path.exists():
+            return {}
+        try:
+            return json.loads(self.config_path.read_text())
+        except ValueError:
+            return {}
+
+    def save_config(self, cfg: dict) -> None:
+        tmp = self.config_path.with_suffix(".json.tmp")
+        tmp.write_text(json.dumps(cfg, indent=1) + "\n")
+        os.chmod(tmp, 0o600)
+        tmp.replace(self.config_path)
+
+    def update_config(self, **kw) -> dict:
+        cfg = self.config()
+        cfg.update(kw)
+        self.save_config(cfg)
+        return cfg
+
+    # ---------------------------------------------------------------- secrets
+
+    def _key(self) -> bytes:
+        if self.key_path.exists():
+            return self.key_path.read_bytes().strip()
+        key = Fernet.generate_key()
+        self.key_path.write_bytes(key)
+        os.chmod(self.key_path, 0o600)
+        return key
+
+    def put_token(self, token: str) -> None:
+        cfg = self.config()
+        cfg["token"] = Fernet(self._key()).encrypt(token.encode()).decode()
+        self.save_config(cfg)
+
+    def token(self) -> str:
+        env = (os.environ.get("YNAB_TOKEN") or "").strip()
+        if env:
+            return env.removeprefix("Bearer ").strip()
+        blob = (self.config().get("token") or "").strip()
+        if not blob:
+            return ""
+        try:
+            return Fernet(self._key()).decrypt(blob.encode()).decode()
+        except (InvalidToken, ValueError):
+            return ""
+
+    # ---------------------------------------------------------------- password
+
+    @property
+    def has_password(self) -> bool:
+        return bool(self.config().get("password_hash"))
+
+    def set_password(self, password: str) -> None:
+        self.update_config(password_hash=generate_password_hash(password))
+
+    def check_password(self, password: str) -> bool:
+        h = self.config().get("password_hash")
+        return bool(h) and check_password_hash(h, password)
+
+    def new_session_secret(self) -> str:
+        cfg = self.config()
+        sec = cfg.get("session_secret")
+        if not sec:
+            sec = secrets.token_hex(32)
+            self.update_config(session_secret=sec)
+        return sec
+
+    # ---------------------------------------------------------------- run log
+
+    def _conn(self) -> sqlite3.Connection:
+        conn = sqlite3.connect(self.db_path)
+        conn.row_factory = sqlite3.Row
+        return conn
+
+    def _init_db(self) -> None:
+        with self._db() as c:
+            c.execute("""CREATE TABLE IF NOT EXISTS runs (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                at TEXT NOT NULL,
+                account_id TEXT NOT NULL,
+                account_name TEXT,
+                currency TEXT NOT NULL,
+                base TEXT NOT NULL,
+                rate REAL NOT NULL,
+                rate_date TEXT,
+                converted INTEGER NOT NULL,
+                skipped INTEGER NOT NULL,
+                fees INTEGER NOT NULL DEFAULT 0,
+                errors TEXT NOT NULL DEFAULT '[]',
+                trigger TEXT NOT NULL DEFAULT 'manual'
+            )""")
+
+    @contextmanager
+    def _db(self):
+        conn = self._conn()
+        try:
+            yield conn
+            conn.commit()
+        finally:
+            conn.close()
+
+    def log_run(self, *, account_id: str, account_name: str, currency: str, base: str,
+                rate: float, rate_date: str, converted: int, skipped: int, fees: int,
+                errors: list, trigger: str = "manual") -> int:
+        with self._db() as c:
+            cur = c.execute(
+                """INSERT INTO runs (at, account_id, account_name, currency, base, rate,
+                                     rate_date, converted, skipped, fees, errors, trigger)
+                   VALUES (?,?,?,?,?,?,?,?,?,?,?,?)""",
+                (time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), account_id, account_name,
+                 currency, base, rate, rate_date, converted, skipped, fees,
+                 json.dumps(errors), trigger))
+            return int(cur.lastrowid or 0)
+
+    def runs(self, limit: int = 50) -> list[dict]:
+        with self._db() as c:
+            rows = c.execute("SELECT * FROM runs ORDER BY id DESC LIMIT ?", (limit,)).fetchall()
+        return [dict(r) for r in rows]
+
+    def run(self, run_id: int) -> dict | None:
+        with self._db() as c:
+            row = c.execute("SELECT * FROM runs WHERE id = ?", (run_id,)).fetchone()
+        return dict(row) if row else None
+
+    def last_run(self, account_id: str) -> dict | None:
+        with self._db() as c:
+            row = c.execute("SELECT * FROM runs WHERE account_id = ? ORDER BY id DESC LIMIT 1",
+                            (account_id,)).fetchone()
+        return dict(row) if row else None

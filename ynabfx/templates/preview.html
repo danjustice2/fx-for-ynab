@@ -1,0 +1,64 @@
+{% extends "base.html" %}
+{% block title %}Preview {{ name }}{% endblock %}
+{% block body %}
+<div class="head">
+  <div>
+    <h1>{{ name }}</h1>
+    <p class="muted">{{ pv.currency }} &rarr; {{ pv.base }} at 1 {{ pv.currency }} =
+      {{ '%.4f'|format(pv.rate) }} {{ pv.base }} (ECB, {{ pv.rate_date }}).
+      {{ pv.todo|length }} of {{ pv.rows|length }} transactions would change.</p>
+  </div>
+  <a class="button" href="{{ url_for('dashboard') }}">Back</a>
+</div>
+
+{% if pv.todo %}
+<form method="post" action="{{ url_for('convert', account_id=account_id) }}">
+  <input type="hidden" name="csrf" value="{{ csrf() }}">
+  <input type="hidden" name="rate" value="{{ pv.rate }}">
+  <input type="hidden" name="rate_date" value="{{ pv.rate_date }}">
+  <table>
+    <thead><tr><th>Date</th><th>Payee</th><th>Memo</th>
+      <th class="num">{{ pv.currency }}</th><th class="num">{{ pv.base }}</th></tr></thead>
+    <tbody>
+    {% for r in pv.todo %}
+      <tr>
+        <td>{{ r.transaction.date }}</td>
+        <td>{{ r.transaction.payee_name or '' }}</td>
+        <td class="memo">{{ r.transaction.memo or '' }}{% if r.fee %}
+            <span class="tag">fee {{ r.fee }}</span>{% endif %}</td>
+        <td class="num">{{ '%.2f'|format(r.transaction.amount / 1000) }}</td>
+        <td class="num strong">{{ '%.2f'|format(r.converted / 1000) }}</td>
+      </tr>
+    {% endfor %}
+    </tbody>
+    <tfoot><tr><td colspan="4">Net change</td>
+      <td class="num strong">{{ '%.2f'|format(pv.total_converted / 1000) }} {{ pv.base }}</td></tr></tfoot>
+  </table>
+
+  <div class="card confirm">
+    <p>This writes {{ pv.todo|length }} transaction{{ '' if pv.todo|length == 1 else 's' }} to
+      YNAB. Each one keeps its original amount and rate in the memo
+      <code>(FX rate: {{ '%.4f'|format(pv.rate) }})</code>, which is also why a second run
+      changes nothing.</p>
+    <button class="primary" type="submit">Convert {{ pv.todo|length }} transaction{{ '' if pv.todo|length == 1 else 's' }}</button>
+  </div>
+</form>
+{% else %}
+<div class="card empty">
+  <h2>Nothing to convert</h2>
+  <p>Every transaction in this account is either already converted, marked skip, or a transfer
+     between currencies. New transactions will show up here on the next preview.</p>
+</div>
+{% endif %}
+
+{% if pv.skipped %}
+<h2 class="section">Left alone</h2>
+<ul class="runlist">
+  {% for reason, n in pv.skipped.items() %}<li>{{ n }} &middot; {{ reason }}</li>{% endfor %}
+</ul>
+<p class="hint">To exclude a transaction, put <code>skip</code> or <code>(skipped)</code> in its
+  YNAB memo. Transfers between accounts in different currencies are never converted, because the
+  two legs are not the same number.</p>
+{% endif %}
+{% if meta.since %}<p class="hint">Only transactions since {{ meta.since }} are considered.</p>{% endif %}
+{% endblock %}

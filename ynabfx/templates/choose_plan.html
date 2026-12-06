@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}Choose a budget{% endblock %}
+{% block body %}
+<div class="narrow">
+  <h1>Choose the budget to work on</h1>
+  <p class="muted">One container serves one budget. Everything below is scoped to it.</p>
+  <form method="post" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf() }}">
+    {% for p in plans %}
+    <label class="choice">
+      <input type="radio" name="plan_id" value="{{ p.id }}" {% if p.id == current or loop.first and plans|length == 1 %}checked{% endif %}>
+      <span>{{ p.name }} <code>{{ p.id[:8] }}</code></span>
+    </label>
+    {% else %}
+      <p>No budgets came back from that token.</p>
+    {% endfor %}
+    <button class="primary" type="submit" {% if not plans %}disabled{% endif %}>Use this budget</button>
+  </form>
+</div>
+{% endblock %}

@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Run {{ run.id }}{% endblock %}
+{% block body %}
+<h1>Run {{ run.id }}</h1>
+<div class="card">
+  <p><strong>{{ run.account_name }}</strong> &middot; {{ run.currency }} &rarr; {{ run.base }}</p>
+  <p class="muted">{{ run.at }} &middot; rate 1 {{ run.currency }} = {{ '%.4f'|format(run.rate) }}
+    {{ run.base }} (ECB {{ run.rate_date }}) &middot; trigger: {{ run.trigger }}</p>
+  <p>{{ run.converted }} converted, {{ run.skipped }} left alone{% if run.fees %},
+     {{ run.fees }} with a fee split{% endif %}.</p>
+</div>
+{% if run.errors and run.errors != '[]' %}
+<h2 class="section">Errors</h2>
+<table>
+  <thead><tr><th>Date</th><th>Payee</th><th>Error</th></tr></thead>
+  <tbody>
+  {% for e in run.errors|fromjson %}
+    <tr><td>{{ e.date }}</td><td>{{ e.payee or '' }}</td><td>{{ e.error }}</td></tr>
+  {% endfor %}
+  </tbody>
+</table>
+{% endif %}
+<p><a class="button" href="{{ url_for('preview', account_id=run.account_id) }}">Preview again</a></p>
+{% endblock %}

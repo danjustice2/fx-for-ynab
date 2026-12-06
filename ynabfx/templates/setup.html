@@ -1,0 +1,24 @@
+{% extends "base.html" %}
+{% block title %}Set up ynab-fx{% endblock %}
+{% block body %}
+<div class="narrow">
+  <h1>Set up ynab-fx</h1>
+  <p class="muted">Two things: a YNAB personal access token, and a password for this page.</p>
+  <form method="post" class="card">
+    <input type="hidden" name="csrf" value="{{ csrf() }}">
+    <label>YNAB personal access token
+      <input type="password" name="token" autocomplete="off" required placeholder="paste the token">
+    </label>
+    <p class="hint">In YNAB: <em>Account Settings &rarr; Developer Settings &rarr; New Token</em>.
+      It is stored encrypted in the data volume and never shown again.</p>
+    <label>Password for this app
+      <input type="password" name="password" autocomplete="new-password" minlength="8" required>
+    </label>
+    <label>Password again
+      <input type="password" name="password2" autocomplete="new-password" minlength="8" required>
+    </label>
+    <button class="primary" type="submit">Connect to YNAB</button>
+  </form>
+  <p class="hint">Run this on a machine you trust, before you expose the port to anything.</p>
+</div>
+{% endblock %}

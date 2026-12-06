@@ -3,11 +3,11 @@
 Keep foreign-currency accounts inside a YNAB budget that has only one currency.
 
 YNAB gives a budget exactly one currency, so a USD account in a DKK budget has to
-be stored in DKK. This tool rewrites each transaction into the budget currency and
-records what it used to be in the memo, in the shape the budget already uses:
+be stored in DKK. This rewrites each transaction into the budget currency and
+records what it used to be in the memo:
 
 ```
-amount : converted, in budget currency
+amount : converted, in the budget currency
 memo   : "301.01 USD (FX rate: 6.4214)"
 ```
 
@@ -15,77 +15,143 @@ That memo is the marker, not just a note: anything carrying `(FX rate: …)` is
 skipped, so a transaction can never be converted twice. Run it as often as you
 like — a second run is a no-op.
 
-Single file, standard library only, no dependencies.
+Runs as a small web app in a container, and as a CLI. Both use the same engine.
 
-## Install
+## Quick start
 
 ```sh
 git clone https://git.clippy.dk/dan/ynab-fx
 cd ynab-fx
-python3 ynab_fx.py init          # writes ~/.local/state/ynab-fx/config.json
-python3 ynab_fx.py accounts      # YNAB account ids, balances
+docker compose up -d --build
 ```
 
-Put a YNAB personal access token in `$YNAB_TOKEN`, or in
-`~/.local/state/ynab-fx/ynab.token`, or in `~/.hermes/credentials/ynab.token`.
+Open <http://localhost:8098> and:
 
-Config (mode 600, `~/.local/state/ynab-fx/config.json`):
+1. Paste a **YNAB personal access token** (YNAB → *Account Settings* →
+   *Developer Settings* → *New Token*).
+2. Choose a password for the app.
+3. Pick the budget. One container serves one budget; the budget's own currency is
+   detected from YNAB, not asked for.
+4. **Add account** → pick the foreign-currency account, pick the currency it is
+   really kept in, and optionally a start date.
+5. **Preview** → the table shows every transaction that would change, at the
+   day's ECB rate. **Convert** writes them.
 
-```json
-{"plan_id": "last-used",
- "base": "DKK",
- "accounts": {"<ynab account id>": "USD"},
- "fee_category_id": null}
-```
+Nothing is written to YNAB until you press Convert on a preview you have seen.
 
-`accounts` maps each foreign-currency YNAB account id to the currency it is
-really kept in. `fee_category_id` is where a fee line lands; leave it `null` and
-fee lines arrive uncategorised.
-
-## Use
+Without compose:
 
 ```sh
-python3 ynab_fx.py rates                      # ECB reference rates
-python3 ynab_fx.py plan --account <id> --currency USD     # read-only preview
-python3 ynab_fx.py apply --dry-run            # every configured account
-python3 ynab_fx.py apply                      # writes to YNAB
+docker build -t ynab-fx .
+docker run -d --name ynab-fx -p 127.0.0.1:8098:8080 -v ynab-fx-data:/data ynab-fx
 ```
 
-`apply` records what it did in `~/.local/state/ynab-fx/last-apply.json`
-(timestamp, rate date, counts), which is what a scheduled run should be judged
-by.
+## The web UI
+
+- **Accounts** — one card per mapped account: currency, last run, *Preview*,
+  *Turn auto on/off*, *Remove*. Removing only forgets the mapping; YNAB is untouched.
+- **Preview** — date, payee, memo, original amount, converted amount, net change,
+  and a count of what is being left alone and why.
+- **Runs** — every conversion with its rate, counts and per-transaction errors.
+- **Settings** — budget currency, category for fee lines, replace token, change
+  password.
+
+The app holds a token that can write to your budget, so it is deliberately
+single-user: one password, one budget, no registration, no sharing.
+Put it behind your own TLS reverse proxy, and set `YNAB_FX_SECURE_COOKIE=1` when
+you do. Compose binds it to `127.0.0.1` on purpose — do not publish it raw.
 
 ## What is converted, and what is not
 
-- **skipped**: `(skipped)` in the memo (the existing hand-marked convention),
-  anything already carrying the FX marker, reconciliation and starting-balance
-  adjustments, zero-amount rows, and **transfers to an account in a different
-  currency** — the two legs of a DKK↔USD transfer are not the same number and
-  converting either one corrupts it
+- **skipped**: `skip` or `(skipped)` in the memo, anything already carrying the
+  FX marker, reconciliation and starting-balance adjustments, zero-amount rows,
+  and **transfers to an account in a different currency** — the two legs of a
+  DKK↔USD transfer are not the same number and converting either one corrupts it
 - **converted**: everything else, including transfers *within* the same
   currency, because both legs really are in that currency
 - **splits** are converted line by line at the same rate, with the rounding
   remainder absorbed by the last line, so the parts still sum to the parent
 - **fees**: write `fee: 3.50` (whole units, in the account's own currency) in the
   memo and the transaction is split into the converted amount minus the fee plus
-  a fee line in `fee_category_id`. The fee is scaled from units to milliunits, so
-  3.50 USD at 6.8842 becomes 24.095 DKK (24,095 milliunits). A fee noted on a transfer is reported
-  instead of split, because YNAB does not allow splits on transfers.
+  a fee line in the category chosen in Settings. The fee is scaled from units to
+  milliunits, so 3.50 USD at 6.8842 becomes 24.095 DKK. A fee noted on a transfer
+  is reported instead of split, because YNAB does not allow splits on transfers.
 
-Rates are the ECB daily reference rates through Frankfurter (no key, no quota),
-using the latest fix for every conversion — day-to-day drift is not worth a
-historical rate lookup here. `--date YYYY-MM-DD` pins a fix if you ever need one.
+Rates are the ECB daily reference rates through
+[Frankfurter](https://frankfurter.dev/) (no key, no quota), always as *base units
+per one unit of the account currency* — `1 USD = 6.9190 DKK`. A preview older
+than a 20% rate move is refused rather than written, so a stale tab cannot
+convert at a rate nobody looked at.
+
+## Command line
+
+The CLI works on the same config and the same run log, so you can set the
+container up in the browser and script it afterwards.
+
+```sh
+python3 ynab_fx.py init --token <pat> --plan <budget id>   # optional: config without the UI
+python3 ynab_fx.py accounts                               # ids to map
+python3 ynab_fx.py rates --base DKK
+python3 ynab_fx.py plan  --account <id> --currency USD    # read-only preview
+python3 ynab_fx.py apply --dry-run
+python3 ynab_fx.py apply
+```
+
+`--data <dir>` (or `$YNAB_FX_DATA`) points at a different data directory; inside
+the container that is `/data`.
+
+Mapping an account is a line in `config.json` — either `"<id>": "USD"` or
+`"<id>": {"currency": "USD", "auto": true, "since": "2026-01-01"}`.
+
+## Automatic conversion
+
+Off by default. Set `AUTO_SYNC_INTERVAL_MIN` on the container (e.g. `60`) and
+switch *Turn auto on* per account; each pass converts what is pending and logs a
+run with trigger `auto`. Leave it off if you would rather press the button
+yourself — the only thing auto buys you is not opening the page.
+
+The container runs a single gunicorn worker on purpose: more than one process
+would mean more than one scheduler.
+
+## Running it from source
+
+```sh
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+YNAB_FX_DATA=./data .venv/bin/gunicorn --bind 127.0.0.1:8098 --workers 1 --threads 8 wsgi:app
+```
 
 ## Tests
 
 ```sh
-python3 -m unittest discover -s tests -q
+.venv/bin/python -m unittest discover -s tests
 ```
 
-Offline: the rules are exercised against supplied rates, no YNAB and no network.
+38 tests (24 for the engine, 14 through the web app), no network and no YNAB
+account needed: the conversion rules and the
+engine run against a fake budget, and every web route is exercised through
+Flask's test client — setup, login, CSRF, adding an account, preview, convert,
+the rate-direction guard, the stale-rate guard, auto-sync, and the token being
+encrypted at rest.
 
-## Scope
+The rate-direction test exists because a version of this shipped that multiplied
+by `DKK→USD` (0.14453) instead of `USD→DKK` (6.9190): every amount came out ~48×
+too small, and it was invisible because there happened to be no pending rows to
+convert. If you touch the rate plumbing, keep that test honest.
 
-Reads and rewrites transactions through the YNAB API only. It does not talk to a
-bank; getting the transactions into YNAB in the first place is a different job
-(`dan/neosbank` for SDC NEOS netbanks).
+## Data and backups
+
+The volume (`/data`) holds `config.json` (mode 600), `secret.key` and
+`runs.sqlite3`. The YNAB token is encrypted with that key, which lives beside it —
+so the volume as a whole is the secret. Back it up whole, and treat a copy of it
+like the token itself.
+
+## Limits
+
+- ECB currencies only (Frankfurter's list): USD, EUR, GBP, SEK, NOK, CHF, JPY and
+  the rest of the ECB reference set. An account in, say, NGN or INR has no rate.
+- Personal access tokens only, no YNAB OAuth app. For self-hosting that is the
+  point: no client secret, no redirect URI, no registration.
+- One budget per instance. Want a second? Run a second container with its own volume.
+- Changing an account's currency means removing it and adding it again.
+- There is no undo button. The original amount and rate are in the memo, but
+  reverting is manual.
