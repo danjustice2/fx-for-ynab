@@ -22,8 +22,14 @@
   </label>
   <p class="hint">Applies to every budget here. {% if auto_accounts %}Accounts marked automatic:
     {{ auto_accounts|join(', ') }}.{% else %}No account is marked automatic yet - turn it on per
-    account from the Accounts page.{% endif %} With this off, nothing converts without you
-    pressing the button.</p>
+    account from the Accounts page.{% endif %}</p>
+  {% if auto_accounts and not auto_interval %}
+  <p class="hint warn-text">Those accounts are marked automatic but this is set to off, so they
+    will not run. Pick an interval above.</p>
+  {% endif %}
+  <p class="hint">If the app is not running at the moment an interval elapses, the pass happens
+    as soon as it starts again - so a laptop used for ten minutes a day still converts, just at
+    most once per interval.</p>
   <button class="primary" type="submit">Save schedule</button>
 </form>
 

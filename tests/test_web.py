@@ -355,11 +355,42 @@ class WebFlow(unittest.TestCase):
         self.do_setup()
         self.connect()
         self.add_account()
+        # a schedule is a precondition, so set one first
+        self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                       "action": "general", "auto_interval_min": "60"})
         r = self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")})
         self.assertEqual(r.status_code, 302)
         self.assertTrue(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"]["auto"])
         self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")})
         self.assertFalse(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"]["auto"])
+
+    def test_auto_cannot_be_switched_on_without_a_schedule(self):
+        self.do_setup()
+        self.connect()
+        self.add_account()
+        self.assertEqual(self.cfg().get("auto_interval_min") or 0, 0)
+        r = self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")})
+        self.assertEqual(r.status_code, 302)
+        self.assertIn("/settings", r.headers["Location"])          # sent to pick one
+        self.assertFalse(self.cfg()["budgets"][PLAN]["accounts"]["acc_usd"].get("auto"))
+        self.assertIn("no schedule", self.c.get("/accounts/acc_usd/edit").get_data(as_text=True)
+                      .lower())
+
+    def test_dashboard_says_so_when_auto_has_no_schedule(self):
+        self.do_setup()
+        self.connect()
+        self.add_account()
+        cfg = self.cfg()
+        cfg["budgets"][PLAN]["accounts"]["acc_usd"]["auto"] = True   # as if the schedule was later turned off
+        self.app.store.save_config(cfg)
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertIn("marked Auto will never run", html)
+        self.assertIn("no schedule", html)
+        # and with a schedule it stops warning
+        self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                       "action": "general", "auto_interval_min": "60"})
+        html = self.c.get("/").get_data(as_text=True)
+        self.assertNotIn("marked Auto will never run", html)
 
     def test_auto_schedule_is_a_setting_not_an_env_var(self):
         self.do_setup()
