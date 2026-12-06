@@ -5,6 +5,7 @@ import json
 import secrets
 import threading
 import time
+from datetime import datetime, timezone
 from functools import wraps
 
 from flask import (Flask, abort, flash, redirect, render_template, request,
@@ -12,6 +13,28 @@ from flask import (Flask, abort, flash, redirect, render_template, request,
 
 from . import __version__, api, core
 from .store import Store
+
+
+def time_ago(stamp: str | None, now: datetime | None = None) -> str:
+    """'5 min ago' instead of a raw ISO timestamp on a card."""
+    if not stamp:
+        return ""
+    try:
+        then = datetime.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ").replace(tzinfo=timezone.utc)
+    except (TypeError, ValueError):
+        return stamp
+    secs = ((now or datetime.now(timezone.utc)) - then).total_seconds()
+    if secs < 0:
+        return then.strftime("%Y-%m-%d %H:%M")
+    if secs < 90:
+        return "just now"
+    if secs < 3600:
+        return f"{int(secs // 60)} min ago"
+    if secs < 86400:
+        return f"{int(secs // 3600)} h ago"
+    if secs < 7 * 86400:
+        return f"{int(secs // 86400)} d ago"
+    return then.strftime("%Y-%m-%d")
 
 
 def auto_due(cfg: dict, last_auto_at: float | None, now: float) -> bool:
@@ -40,6 +63,7 @@ def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     )
     app.store = st  # type: ignore[attr-defined]
     app.add_template_filter(lambda s: json.loads(s or "[]"), "fromjson")
+    app.add_template_filter(time_ago, "ago")
 
     # ---------------------------------------------------------------- helpers
 
