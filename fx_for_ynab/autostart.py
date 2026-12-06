@@ -1,4 +1,4 @@
-"""Running ynab-fx without Docker, and making it start on login."""
+"""Running fx-for-ynab without Docker, and making it start on login."""
 from __future__ import annotations
 
 import os
@@ -8,8 +8,8 @@ import textwrap
 import webbrowser
 from pathlib import Path
 
-APP = "ynab-fx"
-LAUNCH = f"{sys.executable} -m ynabfx serve"
+APP = "fx-for-ynab"
+LAUNCH = f"{sys.executable} -m fx_for_ynab serve"
 
 
 def _home(home: Path | None = None) -> Path:
@@ -21,7 +21,7 @@ def _home(home: Path | None = None) -> Path:
 def render_systemd(exec_cmd: str = LAUNCH) -> str:
     return textwrap.dedent(f"""\
         [Unit]
-        Description=ynab-fx - convert foreign-currency YNAB accounts
+        Description=fx-for-ynab - convert foreign-currency YNAB accounts
         After=network-online.target
 
         [Service]
@@ -43,21 +43,21 @@ def render_launchd(exec_cmd: str = LAUNCH) -> str:
           "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
         <plist version="1.0">
         <dict>
-            <key>Label</key><string>dk.clippy.ynabfx</string>
+            <key>Label</key><string>dk.clippy.fx_for_ynab</string>
             <key>ProgramArguments</key>
             <array>
         {args}    </array>
             <key>RunAtLoad</key><true/>
             <key>KeepAlive</key><true/>
-            <key>StandardOutPath</key><string>/tmp/ynab-fx.log</string>
-            <key>StandardErrorPath</key><string>/tmp/ynab-fx.err</string>
+            <key>StandardOutPath</key><string>/tmp/fx-for-ynab.log</string>
+            <key>StandardErrorPath</key><string>/tmp/fx-for-ynab.err</string>
         </dict>
         </plist>
         """)
 
 
 def render_windows(exec_cmd: str = LAUNCH) -> str:
-    return f"@echo off\r\nstart \"ynab-fx\" /min {exec_cmd}\r\n"
+    return f"@echo off\r\nstart \"fx-for-ynab\" /min {exec_cmd}\r\n"
 
 
 # ---------------------------------------------------------------- paths
@@ -65,12 +65,12 @@ def render_windows(exec_cmd: str = LAUNCH) -> str:
 def target(platform: str, home: Path | None = None) -> Path:
     home = _home(home)
     if platform == "linux":
-        return home / ".config/systemd/user/ynab-fx.service"
+        return home / ".config/systemd/user/fx-for-ynab.service"
     if platform == "darwin":
-        return home / "Library/LaunchAgents/dk.clippy.ynabfx.plist"
+        return home / "Library/LaunchAgents/dk.clippy.fx_for_ynab.plist"
     if platform == "win32":
-        return home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/ynab-fx.cmd"
-    raise SystemExit(f"ynab-fx: automatic startup is not supported on {platform}")
+        return home / "AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/fx-for-ynab.cmd"
+    raise SystemExit(f"fx-for-ynab: automatic startup is not supported on {platform}")
 
 
 def render(platform: str) -> str:
@@ -80,7 +80,7 @@ def render(platform: str) -> str:
         return render_launchd()
     if platform == "win32":
         return render_windows()
-    raise SystemExit(f"ynab-fx: automatic startup is not supported on {platform}")
+    raise SystemExit(f"fx-for-ynab: automatic startup is not supported on {platform}")
 
 
 # ---------------------------------------------------------------- commands
@@ -88,7 +88,7 @@ def render(platform: str) -> str:
 def _activate(platform: str, path: Path) -> str:
     if platform == "linux":
         subprocess.run(["systemctl", "--user", "daemon-reload"], check=False)
-        r = subprocess.run(["systemctl", "--user", "enable", "--now", "ynab-fx.service"],
+        r = subprocess.run(["systemctl", "--user", "enable", "--now", "fx-for-ynab.service"],
                            check=False, capture_output=True, text=True)
         return "enabled and started" if r.returncode == 0 else \
             f"written, but systemctl said: {r.stderr.strip() or r.returncode}"
@@ -119,7 +119,7 @@ def remove(platform: str | None = None, home: Path | None = None) -> str:
     if not path.exists():
         return f"nothing installed at {path}"
     if platform == "linux":
-        subprocess.run(["systemctl", "--user", "disable", "--now", "ynab-fx.service"],
+        subprocess.run(["systemctl", "--user", "disable", "--now", "fx-for-ynab.service"],
                        check=False, capture_output=True)
     elif platform == "darwin":
         subprocess.run(["launchctl", "unload", "-w", str(path)], check=False,
@@ -135,7 +135,7 @@ def status(platform: str | None = None, home: Path | None = None) -> str:
         return "not installed"
     extra = ""
     if platform == "linux":
-        r = subprocess.run(["systemctl", "--user", "is-enabled", "ynab-fx.service"],
+        r = subprocess.run(["systemctl", "--user", "is-enabled", "fx-for-ynab.service"],
                            check=False, capture_output=True, text=True)
         extra = f" - {r.stdout.strip() or 'unknown'}"
     return f"installed at {path}{extra}"
@@ -145,7 +145,7 @@ def status(platform: str | None = None, home: Path | None = None) -> str:
 
 def serve(host: str, port: int, open_browser: bool) -> int:
     """Run the app the way a desktop user expects: one process, no Docker."""
-    app = __import__("ynabfx.web", fromlist=["create_app"]).create_app()
+    app = __import__("fx_for_ynab.web", fromlist=["create_app"]).create_app()
     url = f"http://{'localhost' if host in ('0.0.0.0', '127.0.0.1', '::') else host}:{port}/"
     print(f"{APP}: {url}")
     if not app.store.has_password:

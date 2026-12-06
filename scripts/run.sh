@@ -1,5 +1,5 @@
 #!/bin/sh
-# Run ynab-fx without Docker: ./scripts/run.sh
+# Run fx-for-ynab without Docker: ./scripts/run.sh
 # Needs python3 (3.10+). Creates a local virtualenv on first run.
 set -e
 cd "$(dirname "$0")/.."
@@ -8,4 +8,4 @@ if [ ! -d .venv ]; then
   ./.venv/bin/pip install --quiet --upgrade pip
   ./.venv/bin/pip install --quiet -e .
 fi
-exec ./.venv/bin/ynab-fx serve --open "$@"
+exec ./.venv/bin/fx-for-ynab serve --open "$@"

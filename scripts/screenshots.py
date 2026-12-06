@@ -19,9 +19,9 @@ from unittest.mock import patch
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from ynabfx import api  # noqa: E402
-from ynabfx.store import Store  # noqa: E402
-from ynabfx.web import create_app  # noqa: E402
+from fx_for_ynab import api  # noqa: E402
+from fx_for_ynab.store import Store  # noqa: E402
+from fx_for_ynab.web import create_app  # noqa: E402
 
 OUT = ROOT / "docs" / "screenshots"
 
@@ -123,7 +123,7 @@ def render(app, path: str) -> str:
         s["ok"] = True
         s["csrf"] = "x" * 24
     html = c.get(path).get_data(as_text=True)
-    css = (ROOT / "ynabfx/static/app.css").read_text()
+    css = (ROOT / "fx_for_ynab/static/app.css").read_text()
     return re.sub(r'<link rel="stylesheet" href="[^"]+">', f"<style>{css}</style>", html)
 
 
@@ -131,8 +131,8 @@ def main() -> int:
     OUT.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory() as d, \
             patch.object(api.Ynab, "call", fake_call), \
-            patch("ynabfx.api.rate_for", return_value=(6.9189, "2026-12-04", "ECB")), \
-            patch("ynabfx.api.currencies",
+            patch("fx_for_ynab.api.rate_for", return_value=(6.9189, "2026-12-04", "ECB")), \
+            patch("fx_for_ynab.api.currencies",
                   return_value={"USD": "US Dollar", "EUR": "Euro", "DKK": "Danish Krone",
                                 "GBP": "British Pound", "NGN": "Nigerian Naira"}):
         app = create_app(seeded_store(pathlib.Path(d)), scheduler=False)

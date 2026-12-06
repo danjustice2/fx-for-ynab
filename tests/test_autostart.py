@@ -4,26 +4,26 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ynabfx import autostart
+from fx_for_ynab import autostart
 
 
 class Renderers(unittest.TestCase):
     def test_linux_unit_runs_the_module(self):
-        unit = autostart.render_systemd("/usr/bin/python3 -m ynabfx serve")
-        self.assertIn("ExecStart=/usr/bin/python3 -m ynabfx serve", unit)
+        unit = autostart.render_systemd("/usr/bin/python3 -m fx_for_ynab serve")
+        self.assertIn("ExecStart=/usr/bin/python3 -m fx_for_ynab serve", unit)
         self.assertIn("WantedBy=default.target", unit)      # user unit, no root
         self.assertIn("Restart=on-failure", unit)
 
     def test_macos_launchagent_splits_the_command(self):
-        plist = autostart.render_launchd("/usr/bin/python3 -m ynabfx serve")
+        plist = autostart.render_launchd("/usr/bin/python3 -m fx_for_ynab serve")
         self.assertIn("<string>/usr/bin/python3</string>", plist)
         self.assertIn("<key>RunAtLoad</key><true/>", plist)
-        self.assertIn("dk.clippy.ynabfx", plist)
+        self.assertIn("dk.clippy.fx_for_ynab", plist)
 
     def test_windows_startup_batch(self):
-        cmd = autostart.render_windows("python -m ynabfx serve")
+        cmd = autostart.render_windows("python -m fx_for_ynab serve")
         self.assertTrue(cmd.startswith("@echo off"))
-        self.assertIn("python -m ynabfx serve", cmd)
+        self.assertIn("python -m fx_for_ynab serve", cmd)
 
     def test_unsupported_platform_is_an_error_not_a_silent_noop(self):
         with self.assertRaises(SystemExit):
@@ -40,9 +40,9 @@ class Paths(unittest.TestCase):
 
     def test_paths_are_the_normal_user_locations(self):
         self.assertEqual(autostart.target("linux", self.home),
-                         self.home / ".config/systemd/user/ynab-fx.service")
+                         self.home / ".config/systemd/user/fx-for-ynab.service")
         self.assertEqual(autostart.target("darwin", self.home),
-                         self.home / "Library/LaunchAgents/dk.clippy.ynabfx.plist")
+                         self.home / "Library/LaunchAgents/dk.clippy.fx_for_ynab.plist")
         self.assertIn("Startup", str(autostart.target("win32", self.home)))
 
     def test_dry_run_writes_nothing(self):

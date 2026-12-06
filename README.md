@@ -1,12 +1,12 @@
-<p align="center"><img src="docs/logo.png" width="96" height="96" alt="ynab-fx"></p>
+<p align="center"><img src="docs/logo.png" width="96" height="96" alt="FX for YNAB"></p>
 
-<h1 align="center">ynab-fx</h1>
+<h1 align="center">FX for YNAB</h1>
 
 <p align="center"><strong>Keep a foreign-currency account inside a YNAB budget that only has one currency.</strong></p>
 
 <p align="center">
-  <a href="https://github.com/danjustice2/fxynab/pkgs/container/fxynab"><img src="https://img.shields.io/badge/image-ghcr.io-2f6f4f" alt="container image"></a>
-  <a href="https://github.com/danjustice2/fxynab/releases"><img src="https://img.shields.io/github/v/release/danjustice2/fxynab?color=2f6f4f" alt="release"></a>
+  <a href="https://github.com/danjustice2/fx-for-ynab/pkgs/container/fx-for-ynab"><img src="https://img.shields.io/badge/image-ghcr.io-2f6f4f" alt="container image"></a>
+  <a href="https://github.com/danjustice2/fx-for-ynab/releases"><img src="https://img.shields.io/github/v/release/danjustice2/fx-for-ynab?color=2f6f4f" alt="release"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/licence-MIT-2f6f4f" alt="MIT"></a>
   <a href="docs/development.md#tests"><img src="https://img.shields.io/badge/tests-112%20offline-2f6f4f" alt="tests"></a>
   <a href="#how-this-was-built"><img src="https://img.shields.io/badge/vibe_coded-yes-b06a2f" alt="vibe coded"></a>
@@ -29,14 +29,14 @@ so a budget it was converting shows up as already converted and is left alone
 ## Quick start
 
 ```sh
-docker run -d --name ynab-fx -p 127.0.0.1:8098:8080 \
-  -v ynab-fx-data:/data ghcr.io/danjustice2/fxynab:latest
+docker run -d --name fx-for-ynab -p 127.0.0.1:8098:8080 \
+  -v fx-for-ynab-data:/data ghcr.io/danjustice2/fx-for-ynab:latest
 ```
 
 Open <http://localhost:8098>, paste a YNAB personal access token, choose a password, connect a
 budget, add the account. Then preview — nothing is written until you press Convert.
 
-No Docker? `./scripts/run.sh` (needs Python 3.10+), and `ynab-fx autostart install` to keep it
+No Docker? `./scripts/run.sh` (needs Python 3.10+), and `fx-for-ynab autostart install` to keep it
 running at login. Full options in **[Install](docs/install.md)**.
 
 ## What it does

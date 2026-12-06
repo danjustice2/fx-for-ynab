@@ -20,7 +20,7 @@ def data_dir() -> Path:
     if env:
         return Path(env)
     xdg = os.environ.get("XDG_STATE_HOME")
-    return Path(xdg) / "ynab-fx" if xdg else Path.home() / ".local/state/ynab-fx"
+    return Path(xdg) / "fx-for-ynab" if xdg else Path.home() / ".local/state/fx-for-ynab"
 
 
 class Store:
