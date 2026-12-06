@@ -35,6 +35,44 @@ class Marker(unittest.TestCase):
         self.assertFalse(core.fx_converted({}))
 
 
+class RmillanCompatibility(unittest.TestCase):
+    """Memos written by ynab.rmillan.com must be recognised as converted.
+
+    Its source (mhoad/ynab-multi-currency) writes
+    "<amount> <CCY> (FX rate: <rate>)", prepended or appended around an existing
+    memo with " · ", and older budgets carry the deprecated "(CX rate: …)".
+    """
+
+    def test_prepended_rmillan_memo(self):
+        t = {"amount": -100, "memo": "100.00 USD (FX rate: 6.8842)"}
+        self.assertTrue(core.fx_converted(t))
+        self.assertEqual(core.fx_classify(t, "USD", ACCS, "DKK")[0], "skip")
+
+    def test_appended_rmillan_memo_keeps_the_old_note(self):
+        t = {"amount": -100, "memo": "lunch · 100.00 USD (FX rate: 6.8842)"}
+        self.assertTrue(core.fx_converted(t))
+
+    def test_deprecated_cx_rate_marker(self):
+        t = {"amount": -100, "memo": "100.00 USD (CX rate: 6.77)"}
+        self.assertTrue(core.fx_converted(t))
+        self.assertEqual(core.fx_classify(t, "USD", ACCS, "DKK")[0], "skip")
+
+    def test_rmillan_skip_words(self):
+        for memo in ("skip", "Skipped", "skip this one · 100.00 USD", "do not skipjack"):
+            action, _ = core.fx_classify({"amount": -1, "memo": memo}, "USD", ACCS, "DKK")
+            expected = "convert" if memo == "do not skipjack" else "skip"
+            self.assertEqual(action, expected, memo)
+
+    def test_a_budget_converted_entirely_by_rmillan_has_nothing_to_do(self):
+        rows = [
+            {"id": "1", "amount": -100000, "memo": "100.00 USD (FX rate: 6.8842)"},
+            {"id": "2", "amount": -5000, "memo": "skip · 50.00 USD (FX rate: 6.9)"},
+            {"id": "3", "amount": -2000, "memo": "20.00 USD (CX rate: 6.7)"},
+        ]
+        pv_rows = [core.fx_classify(t, "USD", ACCS, "DKK") for t in rows]
+        self.assertEqual({a for a, _ in pv_rows}, {"skip"})
+
+
 class Classify(unittest.TestCase):
     def test_hand_skipped(self):
         for memo in ("(skipped)", "x (SKIPPED) y", "skip", "please skip this"):

@@ -11,7 +11,10 @@ from . import api
 # Existing conversions in a budget carry memos like
 #   "301.01 USD (FX rate: 6.4214)"  with the amount already in the budget currency.
 # Adopting that exact shape means an old conversion is never converted twice.
-FX_MARK = re.compile(r"\(FX rate:\s*[0-9.]+\)")
+# rmillan's app writes "(FX rate: 6.8842)" and older budgets carry the
+# deprecated "(CX rate: …)". Recognising both is what makes this a drop-in
+# replacement: a budget it already converted is left completely alone.
+FX_MARK = re.compile(r"\((?:FX|CX) rate:\s*[0-9.]+\)")
 FX_SKIP_PATH = re.compile(r"reconcil|starting balance|balance adjustment", re.I)
 FX_FEE_RE = re.compile(r"fee[:=]\s*(-?[0-9]+(?:[.,][0-9]+)?)", re.I)
 
@@ -93,7 +96,9 @@ def fx_converted(t: dict) -> bool:
 def fx_classify(t: dict, currency: str, accounts: dict, base: str) -> tuple[str, str]:
     """Should this transaction be converted, and if not, why not."""
     memo = t.get("memo") or ""
-    if "(skipped)" in memo.lower() or re.search(r"\bskip\b", memo, re.I):
+    # rmillan skipped on the substring "skip", so budgets coming from it can
+    # contain "skip", "skipped" or "skip this"; match all of those as words.
+    if "(skipped)" in memo.lower() or re.search(r"\bskip(?:ped)?\b", memo, re.I):
         return "skip", "marked skip in the memo"
     if fx_converted(t):
         return "skip", "already converted"
