@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import os
 import secrets
 import threading
 import time
@@ -11,20 +10,33 @@ from functools import wraps
 from flask import (Flask, abort, flash, redirect, render_template, request,
                    session, url_for)
 
-from . import api, core
+from . import __version__, api, core
 from .store import Store
 
-AUTO_INTERVAL = int(os.environ.get("AUTO_SYNC_INTERVAL_MIN", "0") or 0)
+
+def auto_due(cfg: dict, last_auto_at: float | None, now: float) -> bool:
+    """Is an automatic pass due? Every input comes from the config the UI writes."""
+    try:
+        interval = int(cfg.get("auto_interval_min") or 0)
+    except (TypeError, ValueError):
+        interval = 0
+    if interval <= 0:
+        return False
+    if not any(core.entry_meta(e).get("auto")
+               for e in (cfg.get("accounts") or {}).values()):
+        return False
+    return last_auto_at is None or now - last_auto_at >= interval * 60
 
 
-def create_app(store: Store | None = None) -> Flask:
+def create_app(store: Store | None = None, scheduler: bool = True) -> Flask:
     st = store or Store()
     app = Flask(__name__, static_folder="static", template_folder="templates")
     app.config.update(
         SECRET_KEY=st.new_session_secret(),
         SESSION_COOKIE_HTTPONLY=True,
         SESSION_COOKIE_SAMESITE="Lax",
-        SESSION_COOKIE_SECURE=os.environ.get("YNAB_FX_SECURE_COOKIE", "") == "1",
+        # set per request from the actual scheme; see secure_cookie() below
+        SESSION_COOKIE_SECURE=False,
         MAX_CONTENT_LENGTH=1 * 1024 * 1024,
     )
     app.store = st  # type: ignore[attr-defined]
@@ -62,6 +74,18 @@ def create_app(store: Store | None = None) -> Flask:
             tok = secrets.token_urlsafe(24)
             session["csrf"] = tok
         return tok
+
+    @app.before_request
+    def secure_cookie():
+        """Mark the session cookie Secure when the request really came over https.
+
+        Behind a reverse proxy that is the X-Forwarded-Proto header; direct access
+        (http://localhost first run) stays non-Secure so setup still works. This
+        replaces the old YNAB_FX_SECURE_COOKIE setting: people should not have to
+        edit a container env var to be served correctly.
+        """
+        proto = request.headers.get("X-Forwarded-Proto", "").split(",")[0].strip().lower()
+        app.config["SESSION_COOKIE_SECURE"] = request.is_secure or proto == "https"
 
     @app.before_request
     def guard():
@@ -167,7 +191,15 @@ def create_app(store: Store | None = None) -> Flask:
                 abort(400, "unknown plan")
             p = next(p for p in plans if p["id"] == chosen)
             base = client.base_currency(chosen, "DKK")
-            st.update_config(plan_id=chosen, plan_name=p.get("name", ""), base=base)
+            old = cfg().get("plan_id")
+            if old and old != chosen and (cfg().get("accounts") or {}):
+                st.update_config(plan_id=chosen, plan_name=p.get("name", ""), base=base,
+                                 accounts={})
+                flash("Budget changed. Account mappings were cleared: YNAB account ids "
+                      "belong to one budget, so the old ones would be meaningless here. "
+                      "Nothing in YNAB was touched.", "ok")
+            else:
+                st.update_config(plan_id=chosen, plan_name=p.get("name", ""), base=base)
             return redirect(url_for("dashboard"))
         return render_template("choose_plan.html", plans=plans,
                                current=cfg().get("plan_id"))
@@ -244,6 +276,54 @@ def create_app(store: Store | None = None) -> Flask:
         return render_template("account_new.html", accounts=accounts,
                                configured=configured, base=base,
                                currencies=ecb_list, other_currencies=other_list)
+
+    @app.route("/accounts/<account_id>/edit", methods=["GET", "POST"])
+    @login_required
+    def edit_account(account_id):
+        c = cfg()
+        accounts = c.get("accounts") or {}
+        entry = accounts.get(account_id)
+        if entry is None:
+            abort(404)
+        meta = core.entry_meta(entry)
+        currency = core.entry_currency(entry)
+        client = ynab()
+        try:
+            name = next((a["name"] for a in client.accounts(plan_id())
+                         if a["id"] == account_id), account_id[:8])
+        except api.YnabError:
+            name = account_id[:8]
+        cur_table = api.currencies()
+        ecb = api.ecb_currencies()
+        if request.method == "POST":
+            new_cur = (request.form.get("currency") or currency).upper()
+            since = (request.form.get("since") or "").strip()
+            if new_cur not in cur_table:
+                flash("Pick a currency from the list.", "error")
+            elif new_cur == base_currency():
+                flash(f"{new_cur} is the budget's own currency, so there is nothing to "
+                      f"convert.", "error")
+            else:
+                entry = {"currency": new_cur,
+                         "auto": request.form.get("auto") == "on"}
+                if since:
+                    entry["since"] = since
+                if meta.get("name"):
+                    entry["name"] = meta["name"]
+                accounts[account_id] = entry
+                c["accounts"] = accounts
+                st.save_config(c)
+                if new_cur != currency:
+                    flash(f"Currency is now {new_cur}. Transactions already converted keep "
+                          f"the rate recorded in their memo; nothing is re-converted.", "ok")
+                else:
+                    flash("Account saved.", "ok")
+                return redirect(url_for("dashboard"))
+        return render_template("account_edit.html", name=name, account_id=account_id,
+                               currency=currency, meta=meta, base=base_currency(),
+                               currencies={k: v for k, v in cur_table.items() if k in ecb},
+                               other_currencies={k: v for k, v in cur_table.items()
+                                                 if k not in ecb})
 
     @app.post("/accounts/<account_id>/auto")
     @login_required
@@ -367,10 +447,16 @@ def create_app(store: Store | None = None) -> Flask:
             if action == "general":
                 base = (request.form.get("base") or base_currency()).upper()
                 fee_cat = request.form.get("fee_category_id") or None
+                raw_interval = (request.form.get("auto_interval_min") or "0").strip()
+                try:
+                    interval = max(0, min(int(raw_interval), 10080))   # 0 = off, 7 days max
+                except ValueError:
+                    interval = 0
                 if base not in cur_table:
                     flash(f"{base} is not a currency this app can fetch rates for.", "error")
                 else:
-                    st.update_config(base=base, fee_category_id=fee_cat)
+                    st.update_config(base=base, fee_category_id=fee_cat,
+                                     auto_interval_min=interval)
                     flash("Settings saved.", "ok")
             elif action == "token":
                 tok = (request.form.get("token") or "").strip()
@@ -395,9 +481,14 @@ def create_app(store: Store | None = None) -> Flask:
                     flash("Password changed.", "ok")
                     return redirect(url_for("settings"))
             return redirect(url_for("settings"))
+        interval = c.get("auto_interval_min") or 0
         return render_template("settings.html", cats=cats, cfg=c,
                                token_hint=(st.token()[-4:] if st.token() else ""),
-                               auto_interval=AUTO_INTERVAL, currencies=cur_table)
+                               auto_interval=interval, currencies=cur_table,
+                               auto_accounts=[core.entry_currency(e) for e in
+                                              (c.get("accounts") or {}).values()
+                                              if core.entry_meta(e).get("auto")],
+                               version=__version__)
 
     # ---------------------------------------------------------------- errors
 
@@ -417,7 +508,8 @@ def create_app(store: Store | None = None) -> Flask:
     def ynab_error(e):
         return render_template("error.html", code=e.status or 502, message=str(e)), 502
 
-    start_scheduler(app)
+    if scheduler:
+        start_scheduler(app)
     return app
 
 
@@ -458,22 +550,28 @@ def run_auto(app) -> list[dict]:
 
 
 def start_scheduler(app) -> None:
-    """Opt-in: AUTO_SYNC_INTERVAL_MIN > 0 starts one background thread per process.
+    """One background thread that re-reads the config every 30 seconds.
+
+    The interval lives in the config the Settings page writes, so changing it
+    takes effect without restarting the container, and 0 means off. The last
+    automatic pass is read from the run log, so a restart does not trigger an
+    immediate conversion.
 
     The container runs a single gunicorn worker for exactly this reason; more
     than one worker would mean more than one scheduler.
     """
-    if AUTO_INTERVAL <= 0:
-        return
 
     def loop():
-        time.sleep(10)
+        time.sleep(5)
         while True:
             try:
                 with app.app_context():
-                    run_auto(app)
+                    st = app.store                      # type: ignore[attr-defined]
+                    cfg = st.config()
+                    if auto_due(cfg, st.last_auto_at(), time.time()):
+                        run_auto(app)
             except Exception:                     # never let the thread die
                 app.logger.exception("auto conversion pass failed")
-            time.sleep(AUTO_INTERVAL * 60)
+            time.sleep(30)
 
     threading.Thread(target=loop, daemon=True, name="ynab-fx-auto").start()

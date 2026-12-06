@@ -47,7 +47,9 @@ Open <http://localhost:8098> and:
 3. Pick the budget. One container serves one budget; the budget's own currency is
    detected from YNAB, not asked for.
 4. **Add account** → pick the foreign-currency account, pick the currency it is
-   really kept in, and optionally a start date.
+   really kept in, and optionally a start date. Everything can be edited later
+   from the account card, including the currency, so nothing here requires a
+   config file.
 5. **Preview** → the table shows every transaction that would change, at the
    day's ECB rate. **Convert** writes them.
 
@@ -72,8 +74,9 @@ docker run -d --name ynab-fx -p 127.0.0.1:8098:8080 -v ynab-fx-data:/data ynab-f
 
 The app holds a token that can write to your budget, so it is deliberately
 single-user: one password, one budget, no registration, no sharing.
-Put it behind your own TLS reverse proxy, and set `YNAB_FX_SECURE_COOKIE=1` when
-you do. Compose binds it to `127.0.0.1` on purpose — do not publish it raw.
+Put it behind your own TLS reverse proxy; the session cookie marks itself Secure
+when the request arrives over https (`X-Forwarded-Proto`), so there is nothing to
+configure. Compose binds it to `127.0.0.1` on purpose — do not publish it raw.
 
 ## What is converted, and what is not
 
@@ -130,10 +133,13 @@ Mapping an account is a line in `config.json` — either `"<id>": "USD"` or
 
 ## Automatic conversion
 
-Off by default. Set `AUTO_SYNC_INTERVAL_MIN` on the container (e.g. `60`) and
-switch *Turn auto on* per account; each pass converts what is pending and logs a
-run with trigger `auto`. Leave it off if you would rather press the button
-yourself — the only thing auto buys you is not opening the page.
+Settings → *Automatic conversion*: off, every 15 minutes, hourly, 6/12-hourly or
+daily. Then switch *Turn auto on* per account from the Accounts page. Both live
+in the web UI — nothing to edit in a file, no container restart when you change
+the interval, and `off` means nothing converts without you pressing the button.
+
+The last automatic pass is recorded in the run log, so restarting the container
+does not trigger an immediate conversion.
 
 The container runs a single gunicorn worker on purpose: more than one process
 would mean more than one scheduler.
@@ -175,7 +181,6 @@ like the token itself.
 - Personal access tokens only, no YNAB OAuth app. For self-hosting that is the
   point: no client secret, no redirect URI, no registration.
 - One budget per instance. Want a second? Run a second container with its own volume.
-- Changing an account's currency means removing it and adding it again.
 - There is no undo button. The original amount and rate are in the memo, but
   reverting is manual.
 - No custom/fixed rate override yet: the rate is the published daily fix, not a

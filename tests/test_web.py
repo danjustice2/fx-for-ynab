@@ -81,7 +81,7 @@ class WebFlow(unittest.TestCase):
         for p in self.p_pairs:
             p.start()
         self.addCleanup(self.cleanup)
-        self.app = create_app(Store(Path(self.tmp.name)))
+        self.app = create_app(Store(Path(self.tmp.name)), scheduler=False)
         self.app.config.update(TESTING=True)
         self.c = self.app.test_client()
 
@@ -257,6 +257,79 @@ class WebFlow(unittest.TestCase):
         self.assertTrue(self.app.store.config()["accounts"]["acc_usd"]["auto"])
         self.c.post("/accounts/acc_usd/auto", data={"csrf": self.csrf("/")})
         self.assertFalse(self.app.store.config()["accounts"]["acc_usd"]["auto"])
+
+    def test_auto_schedule_is_a_setting_not_an_env_var(self):
+        self.do_setup()
+        self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": PLAN})
+        html = self.c.get("/settings").get_data(as_text=True)
+        self.assertIn('name="auto_interval_min"', html)
+        self.assertNotIn("AUTO_SYNC_INTERVAL_MIN", html)     # no env-var instructions
+        r = self.c.post("/settings", data={"csrf": self.csrf("/settings"),
+                                           "action": "general", "base": "DKK",
+                                           "fee_category_id": "",
+                                           "auto_interval_min": "360"})
+        self.assertEqual(r.status_code, 302)
+        self.assertEqual(self.app.store.config()["auto_interval_min"], 360)
+        # nonsense falls back to off rather than crashing the scheduler
+        self.c.post("/settings", data={"csrf": self.csrf("/settings"), "action": "general",
+                                       "base": "DKK", "auto_interval_min": "soon"})
+        self.assertEqual(self.app.store.config()["auto_interval_min"], 0)
+
+    def test_account_can_be_edited_without_touching_config_files(self):
+        self.full_flow()
+        cfg = self.app.store.config()
+        self.assertEqual(cfg["accounts"]["acc_usd"]["currency"], "USD")
+        html = self.c.get("/accounts/acc_usd/edit").get_data(as_text=True)
+        self.assertIn("Other currencies (daily market rate)", html)
+        r = self.c.post("/accounts/acc_usd/edit",
+                        data={"csrf": self.csrf("/accounts/acc_usd/edit"),
+                              "currency": "EUR", "since": "2026-01-01", "auto": "on"})
+        self.assertEqual(r.status_code, 302)
+        entry = self.app.store.config()["accounts"]["acc_usd"]
+        self.assertEqual(entry, {"currency": "EUR", "since": "2026-01-01", "auto": True})
+        # the budget's own currency is refused as an account currency
+        r = self.c.post("/accounts/acc_usd/edit",
+                        data={"csrf": self.csrf("/accounts/acc_usd/edit"), "currency": "DKK"})
+        self.assertEqual(r.status_code, 200)
+        self.assertEqual(self.app.store.config()["accounts"]["acc_usd"]["currency"], "EUR")
+
+    def test_switching_budget_clears_stale_account_mappings(self):
+        self.full_flow()
+        self.assertEqual(len(self.app.store.config()["accounts"]), 1)
+        fake = self.fake
+        original = fake.call
+
+        def call(method, path, payload=None):
+            if path == "/plans":
+                return {"data": {"plans": [{"id": PLAN, "name": "Test Budget"},
+                                           {"id": "plan2", "name": "Other Budget"}]}}
+            if path == "/plans/plan2":
+                return {"data": {"plan": {"id": "plan2", "name": "Other Budget",
+                                          "currency_format": {"iso_code": "EUR"}}}}
+            return original(method, path, payload)
+
+        fake.call = call
+        html = self.c.get("/plan").get_data(as_text=True)
+        self.assertIn("Other Budget", html)
+        r = self.c.post("/plan", data={"csrf": self.csrf("/plan"), "plan_id": "plan2"})
+        self.assertEqual(r.status_code, 302)
+        cfg = self.app.store.config()
+        self.assertEqual(cfg["plan_id"], "plan2")
+        self.assertEqual(cfg["accounts"], {})
+
+    def test_session_cookie_is_secure_only_over_https(self):
+        self.full_flow()
+        # a POST sets a flash, which rewrites the session cookie
+        plain = self.c.post("/accounts/acc_usd/auto",
+                            data={"csrf": self.csrf("/")},
+                            headers={"X-Forwarded-Proto": "http"})
+        self.assertNotIn("Secure", plain.headers.get("Set-Cookie", ""))
+        self.assertFalse(self.app.config["SESSION_COOKIE_SECURE"])
+        proxied = self.c.post("/accounts/acc_usd/auto",
+                              data={"csrf": self.csrf("/")},
+                              headers={"X-Forwarded-Proto": "https"})
+        self.assertIn("Secure", proxied.headers.get("Set-Cookie", ""))
+        self.assertTrue(self.app.config["SESSION_COOKIE_SECURE"])
 
     def test_unknown_account_is_404(self):
         self.do_setup()

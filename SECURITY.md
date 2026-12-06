@@ -19,7 +19,8 @@ the token itself.
 
 - Bind it to localhost or your LAN and put a TLS reverse proxy in front;
   the bundled compose publishes `127.0.0.1:8098` on purpose.
-- Set `YNAB_FX_SECURE_COOKIE=1` when served over https.
+- Serving over https is detected from `X-Forwarded-Proto`, and the session cookie
+  is marked Secure automatically — there is no flag to set.
 - The `/setup` page is only open until the first password is set. Claim the
   instance before you expose the port.
 - One password, one budget, no user accounts: this is not a multi-tenant app and
