@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from ynabfx.store import Store
+from fx_for_ynab.store import Store
 
 
 class TokenSources(unittest.TestCase):

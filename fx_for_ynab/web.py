@@ -1,4 +1,4 @@
-"""ynab-fx web app: connect budgets, map accounts, preview, convert."""
+"""fx-for-ynab web app: connect budgets, map accounts, preview, convert."""
 from __future__ import annotations
 
 import json
@@ -799,4 +799,4 @@ def start_scheduler(app) -> None:
                     pass
             time.sleep(30)
 
-    threading.Thread(target=loop, daemon=True, name="ynab-fx-auto").start()
+    threading.Thread(target=loop, daemon=True, name="fx-for-ynab-auto").start()

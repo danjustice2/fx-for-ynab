@@ -1,4 +1,4 @@
-"""Entry point for `python -m ynabfx ...`"""
+"""Entry point for `python -m fx_for_ynab ...`"""
 import sys
 
 from .cli import main

@@ -1,0 +1,2 @@
+[console_scripts]
+fx-for-ynab = fx_for_ynab.cli:main

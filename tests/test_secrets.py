@@ -5,8 +5,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from ynabfx import secrets as sealing
-from ynabfx.store import Store
+from fx_for_ynab import secrets as sealing
+from fx_for_ynab.store import Store
 
 
 class SealRoundTrip(unittest.TestCase):

@@ -9,8 +9,8 @@ WORKDIR /app
 COPY requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 
-COPY ynabfx ./ynabfx
-COPY ynab_fx.py wsgi.py ./
+COPY fx_for_ynab ./fx_for_ynab
+COPY wsgi.py ./
 
 # non-root, own group; /data is the only writable path
 RUN useradd --system --uid 10001 --gid 0 --home-dir /app app \
