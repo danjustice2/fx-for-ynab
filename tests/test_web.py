@@ -524,6 +524,23 @@ class WebFlow(unittest.TestCase):
         page = self.c.get("/notices").get_data(as_text=True)
         self.assertIn("Nothing open", page)
 
+    def test_help_page_explains_the_app(self):
+        self.do_setup()
+        self.connect()                      # the dashboard redirects to /budgets without one
+        page = self.c.get("/help").get_data(as_text=True)
+        self.assertEqual(self.c.get("/help").status_code, 200)
+        for phrase in ("How ynab-fx works",
+                       "(FX rate: 6.8842)",          # the marker, shown concretely
+                       "1 USD = 6.8842 DKK",          # the direction, spelled out
+                       "groceries | -100.00 USD",     # existing notes are appended to
+                       "no more often than",          # schedule semantics
+                       "ECB reference rates",
+                       "When something looks wrong",
+                       "No undo button"):
+            self.assertIn(phrase, page, phrase)
+        self.assertIn('href="/help"', self.c.get("/").get_data(as_text=True))
+        self.assertIn('href="/help"', self.c.get("/settings").get_data(as_text=True))
+
     def test_unknown_account_is_404(self):
         self.do_setup()
         self.connect()
